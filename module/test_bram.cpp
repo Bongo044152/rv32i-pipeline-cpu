@@ -1,4 +1,5 @@
-// 翻譯自 tb/tb_bram.sv
+// AI 翻譯自 tb/tb_bram.sv
+// compile command: cd module && g++ test_bram.cpp -o test_bram
 #include <cstdio>
 
 #include "bram.h"

@@ -1,8 +1,6 @@
 ## App ##
 
 DIR = rtl
-BUILD_DIR = build
-TOP_ = Cpu.sv
 DEPS_ = \
 	ALU.sv	\
 	Branch_prediction.sv	\
@@ -17,36 +15,39 @@ DEPS_ = \
 	register_file.sv	\
 	Register.sv
 
-TOP = $(DIR)/$(TOP_)
 DEPS = $(DEPS_:%=$(DIR)/%)
-APP = $(TOP:.sv=)
 
-## Test files ##
-# Note: 測試全部由 ai 生成 
+## Test ##
+# 規則：test/<module>.cpp 測試 <module>
+#   執行檔   build/test/<module>/sim
+#   測試通過 build/<module>.ok
 
-TEST_DIR = test
-SOURCE = \
-	test_adder.cpp	\
-	# TODO: convert more testbench files here
-TEST_BIN = \
-	$(TEST_DIR)/test_adder
+TESTS = \
+	BRAM
 
+VFLAGS = -Wno-fatal --timescale 1ns/1ps
 
 ## command ##
 
-all: app test | $(BUILD_DIR)
-	@true
+all: app test
 
-app: $(APP)	| $(BUILD_DIR)
-	@true
+# 只檢查 RTL 語法與接線
+app: $(DEPS)
+	verilator --lint-only $(VFLAGS) --top-module Cpu $(DEPS)
 
-test: $(TEST_BIN) | $(BUILD_DIR)
-	verilator --cc --build -j 0 $^ --Mdir $(BUILD_DIR) --timescale 1ns/1ps -Wno-fatal --exe $<
+test: $(TESTS:%=build/%.ok)
+
+# 編譯（$* 是 module 名稱，$(@D) 是執行檔所在目錄）
+$(TESTS:%=build/test/%/sim): build/test/%/sim: test/%.cpp $(DEPS) module/bram.h
+	@mkdir -p build/test
+	verilator --cc --exe --build -j 0 $(VFLAGS) --top-module $* $(DEPS) $< \
+		--Mdir $(@D) -o sim -CFLAGS -I$(CURDIR)/module
+	@touch $@
+
+# 執行，成功才產生 .ok
+$(TESTS:%=build/%.ok): build/%.ok: build/test/%/sim
+	./$<
+	@touch $@
 
 clean:
-	rm -rf $(BUILD_DIR)
-
-## deps ##
-
-$(BUILD_DIR): $(DEPS)
-	verilator --cc --build -j 0 $^ --Mdir $(BUILD_DIR) --timescale 1ns/1ps -Wno-fatal --top-module $(TOP_:%.sv=%)
+	rm -rf build

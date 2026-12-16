@@ -2,29 +2,18 @@
 module Cpu(
     input logic clk,
 
+    // -- RAM port A (I-cache, read-only) -- //
+    output logic [31:0] addra,
+    input  logic [63:0] douta,
+
+    // -- RAM port B (D-cache) -- //
+    output logic [31:0] addrb,
+    output logic [63:0] dinb,
+    output logic [7:0]  web,
+    input  logic [63:0] doutb,
+
     // -- MMIO -- //
     output logic [15:0] leds
-    );
-
-    // -- shared RAM, instantiated directly inside Cpu --
-    // Port A: I-cache (read-only, wea tied to 0)
-    // Port B: D-cache (read/write)
-    logic [63:0] douta, doutb;
-    logic [31:0] addra, addrb;
-    logic [7:0]  web;
-    logic [63:0] dinb;
-
-    Ram ram_inst (
-        .clka(clk),
-        .wea(8'h0),
-        .addra(addra),
-        .dina(64'h0),
-        .douta(douta),
-        .clkb(clk),
-        .web(web),
-        .addrb(addrb),
-        .dinb(dinb),
-        .doutb(doutb)
     );
 
     // ================= Fetch (F) ================= //

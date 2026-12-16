@@ -1,7 +1,7 @@
 
 // NOTE: 專案由 xilinx vivado 轉過來的，因此要重新複製 BRAM 的程式碼，否則會無法執行
 
-module Ram (
+module BRAM (
     // Port A
     input  logic        clka,
     input  logic [7:0]  wea,
