@@ -13,8 +13,7 @@ DEPS_ = \
 	I_cache.sv	\
 	Instr_memory.sv	\
 	pipeline_hazard_handler.sv	\
-	Ram_sim.sv	\
-	Ram.sv	\
+	BRAM.sv	\
 	register_file.sv	\
 	Register.sv
 
@@ -29,27 +28,25 @@ TEST_DIR = test
 SOURCE = \
 	test_adder.cpp	\
 	# TODO: convert more testbench files here
-TEST_BIN = $(BUILD_DIR)/$(TOP)	\
-	$(BUILD_DIR)/test_adder
+TEST_BIN = \
+	$(TEST_DIR)/test_adder
 
 
 ## command ##
 
-# nn:
-# 	@echo $(DEPS)
-
 all: app test | $(BUILD_DIR)
 	@true
 
-app: $(APP)
+app: $(APP)	| $(BUILD_DIR)
 	@true
 
-test: $(TEST_BIN)
-	@true
+test: $(TEST_BIN) | $(BUILD_DIR)
+	verilator --cc --build -j 0 $^ --Mdir $(BUILD_DIR) --timescale 1ns/1ps -Wno-fatal --exe $<
 
 clean:
 	rm -rf $(BUILD_DIR)
 
 ## deps ##
+
 $(BUILD_DIR): $(DEPS)
-	verilator --cc --exe --build -j 0 $^ --Mdir $(BUILD_DIR)
+	verilator --cc --build -j 0 $^ --Mdir $(BUILD_DIR) --timescale 1ns/1ps -Wno-fatal --top-module $(TOP_:%.sv=%)

@@ -1,16 +1,12 @@
 
-module Cpu #(
-    // Keep the FPGA build on the Ram.xci IP by default.  The CPU
-    // integration test overrides this parameter to use Ram_sim.
-    parameter bit USE_SIM_RAM = 1'b0
-    )(
+module Cpu(
     input logic clk,
 
     // -- MMIO -- //
     output logic [15:0] leds
     );
 
-    // -- shared BRAM (Ram.xci IP), instantiated directly inside Cpu --
+    // -- shared RAM, instantiated directly inside Cpu --
     // Port A: I-cache (read-only, wea tied to 0)
     // Port B: D-cache (read/write)
     logic [63:0] douta, doutb;
@@ -18,35 +14,18 @@ module Cpu #(
     logic [7:0]  web;
     logic [63:0] dinb;
 
-    generate
-        if (USE_SIM_RAM) begin : gen_sim_ram
-            Ram_sim ram_inst (
-                .clka(clk),
-                .wea(8'h0),
-                .addra(addra),
-                .dina(64'h0),
-                .douta(douta),
-                .clkb(clk),
-                .web(web),
-                .addrb(addrb),
-                .dinb(dinb),
-                .doutb(doutb)
-            );
-        end else begin : gen_fpga_ram
-            Ram ram_inst (
-                .clka(clk),
-                .wea(8'h0),
-                .addra(addra),
-                .dina(64'h0),
-                .douta(douta),
-                .clkb(clk),
-                .web(web),
-                .addrb(addrb),
-                .dinb(dinb),
-                .doutb(doutb)
-            );
-        end
-    endgenerate
+    Ram ram_inst (
+        .clka(clk),
+        .wea(8'h0),
+        .addra(addra),
+        .dina(64'h0),
+        .douta(douta),
+        .clkb(clk),
+        .web(web),
+        .addrb(addrb),
+        .dinb(dinb),
+        .doutb(doutb)
+    );
 
     // ================= Fetch (F) ================= //
 
