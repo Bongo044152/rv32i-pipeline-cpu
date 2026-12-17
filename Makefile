@@ -12,7 +12,7 @@ DEPS_ = \
 	Instr_memory.sv	\
 	pipeline_hazard_handler.sv	\
 	BRAM.sv	\
-	register_file.sv	\
+	Register_file.sv	\
 	Register.sv
 
 DEPS = $(DEPS_:%=$(DIR)/%)

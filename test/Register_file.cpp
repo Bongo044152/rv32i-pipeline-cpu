@@ -1,4 +1,4 @@
-// top module: rtl/register_file.sv 的 Register_file
+// top module: rtl/Register_file.sv 的 Register_file
 // 寫入在 negedge，讀取為組合邏輯
 #include <cstdio>
 
