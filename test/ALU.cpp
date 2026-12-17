@@ -5,18 +5,24 @@
 
 // ALUOp = { shift, binv, cin, op[1:0] }
 enum {
-    ADD  = 0b00010,
-    SUB  = 0b01110,
-    AND  = 0b00000,
-    OR   = 0b00001,
-    SLT  = 0b01111,
+    ADD = 0b00010,
+    SUB = 0b01110,
+    AND = 0b00000,
+    OR = 0b00001,
+    SLT = 0b01111,
     SLLI = 0b10000,
 };
 
 static int fail = 0;
 
-static void expect(VALU &dut, const char *name, int op, uint32_t a, uint32_t b,
-                   uint32_t want) {
+static void
+expect(VALU &dut,
+       const char *name,
+       int op,
+       uint32_t a,
+       uint32_t b,
+       uint32_t want)
+{
     dut.ALUOp = op;
     dut.A = a;
     dut.B = b;
@@ -30,7 +36,9 @@ static void expect(VALU &dut, const char *name, int op, uint32_t a, uint32_t b,
     }
 }
 
-int main() {
+int
+main()
+{
     VALU dut;
 
     expect(dut, "add", ADD, 3, 4, 7);
@@ -48,7 +56,8 @@ int main() {
     expect(dut, "slt false", SLT, 2, 1, 0);
     expect(dut, "slt negative < positive", SLT, 0xffffffff, 1, 1);
     expect(dut, "slt overflow: INT_MIN < 1", SLT, 0x80000000, 1, 1);
-    expect(dut, "slt overflow: INT_MAX < INT_MIN", SLT, 0x7fffffff, 0x80000000, 0);
+    expect(dut, "slt overflow: INT_MAX < INT_MIN", SLT, 0x7fffffff, 0x80000000,
+           0);
 
     expect(dut, "slli 1", SLLI, 1, 1, 2);
     expect(dut, "slli 31", SLLI, 1, 31, 0x80000000);

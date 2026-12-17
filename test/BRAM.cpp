@@ -6,18 +6,22 @@
 
 static int fail = 0;
 
-static void expect(const char *name, uint64_t got, uint64_t want) {
+static void
+expect(const char *name, uint64_t got, uint64_t want)
+{
     if (got == want) {
         std::printf("[PASS] %s\n", name);
     } else {
         std::printf("[FAIL] %s: got %016llx, want %016llx\n", name,
-                    (unsigned long long)got, (unsigned long long)want);
+                    (unsigned long long) got, (unsigned long long) want);
         fail = 1;
     }
 }
 
 // 一個 clock：edge 前取樣輸入，edge 後更新輸出
-static void tick(VBRAM &dut, Bram &ram) {
+static void
+tick(VBRAM &dut, Bram &ram)
+{
     dut.clka = dut.clkb = 0;
     dut.eval();
     ram.tick_a(dut.addra, dut.dina, dut.wea);
@@ -29,7 +33,9 @@ static void tick(VBRAM &dut, Bram &ram) {
     dut.eval();
 }
 
-int main() {
+int
+main()
+{
     VBRAM dut;
     Bram ram;
 

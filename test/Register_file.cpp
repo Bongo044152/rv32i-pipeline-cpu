@@ -6,7 +6,9 @@
 
 static int fail = 0;
 
-static void expect(const char *name, uint32_t got, uint32_t want) {
+static void
+expect(const char *name, uint32_t got, uint32_t want)
+{
     if (got == want) {
         std::printf("[PASS] %s\n", name);
     } else {
@@ -16,7 +18,9 @@ static void expect(const char *name, uint32_t got, uint32_t want) {
 }
 
 // 一次 negedge 寫入
-static void write(VRegister_file &dut, uint32_t rd, uint32_t data, bool wen = true) {
+static void
+write(VRegister_file &dut, uint32_t rd, uint32_t data, bool wen = true)
+{
     dut.clk = 1;
     dut.eval();
     dut.rd = rd;
@@ -26,7 +30,9 @@ static void write(VRegister_file &dut, uint32_t rd, uint32_t data, bool wen = tr
     dut.eval();
 }
 
-int main() {
+int
+main()
+{
     VRegister_file dut;
 
     write(dut, 5, 0x1234);

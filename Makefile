@@ -17,9 +17,10 @@ DEPS_ = \
 
 DEPS = $(DEPS_:%=$(DIR)/%)
 
-TESTS = \
+TEST_NAMES = \
 	ALU \
 	BRAM \
+	I_cache \
 	Register_file
 
 VFLAGS = -Wno-fatal --timescale 1ns/1ps
@@ -34,18 +35,35 @@ app: test $(DEPS)
 
 run:
 
-test: $(TESTS:%=build/%.ok)
+test: $(TEST_NAMES:%=build/%.ok)
+
+# ANSI 顏色: https://gist.github.com/ThomasLau/3f2461188b7def566512
+CYAN  = \033[1;36m
+GREEN = \033[1;32m
+RED   = \033[1;31m
+RESET = \033[0m
 
 # $(@D) 代表 $@ 的目錄名稱
-$(TESTS:%=build/test/%/sim): build/test/%/sim: test/%.cpp $(DEPS) module/bram.h
+$(TEST_NAMES:%=build/test/%/sim): build/test/%/sim: test/%.cpp $(DEPS) module/bram.h
 	@mkdir -p build/test
 	verilator --cc --exe --build -j 0 $(VFLAGS) --top-module $* $(DEPS) $< \
 		--Mdir $(@D) -o sim -CFLAGS -I$(CURDIR)/module
 	@touch $@
 
-$(TESTS:%=build/%.ok): build/%.ok: build/test/%/sim
-	./$<
-	@touch $@
+$(TEST_NAMES:%=build/%.ok): build/%.ok: build/test/%/sim
+	@printf '$(CYAN)[TEST] $*$(RESET)\n'
+	@if ./$<; then \
+		printf '$(GREEN)[ OK ] $*$(RESET)\n'; touch $@; \
+	else \
+		printf '$(RED)[FAIL] $*$(RESET)\n'; exit 1; \
+	fi
+
+# format 的範圍
+TEST = test/*.cpp
+MODULE = module/*.h
+
+format:
+	clang-format -i $(TEST) $(MODULE)
 
 clean:
 	rm -rf build
