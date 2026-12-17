@@ -36,10 +36,9 @@
  *   state 2 (Update)            : latch the second beat (fills index2/3),
  *                                 return to state 0
  *
- * Miss penalty: index0/index1 (first half of block) become visible
- * starting state 2 -> best case 2-cycle penalty. index2/index3 (second
- * half) only become visible after returning to state 0 -> worst case
- * 3-cycle penalty.
+ * Miss penalty: imReady is only asserted in state 0 (see below), so every
+ * miss costs 3 cycles (state 0 -> 1 -> 2 -> 0), whichever half of the
+ * block the address falls on.
  *
  * NOTE: on hit, `instr`/`imReady` are driven combinationally straight
  * from the cache table (no pipeline register). This may need revisiting
@@ -86,10 +85,10 @@ module I_cache(
     assign hit = cache_valid && cache_tag == addr_tag;
     assign instr = cache_data;
 
-    // NOTE: imReady is not gated by `state`; a hit can be reported even
-    // while a previous miss is still being serviced (state 1/2). This is
-    // intentional -- it just lets a hit be signaled as soon as it occurs.
-    assign imReady = hit;
+    // NOTE: imReady is gated by `state == 0`, same as D_cache: ready is only
+    // signaled after the FSM has returned to state 0, i.e. the whole block
+    // has been filled.
+    assign imReady = hit && (state == 2'b00);
 
     // -- BRAM address generation -- //
     // NOTE: `addra` on the Ram IP is a BYTE address (MEM_ADDRESS_MODE =
