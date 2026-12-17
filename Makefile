@@ -19,9 +19,10 @@ DEPS = $(DEPS_:%=$(DIR)/%)
 
 TEST_NAMES = \
 	ALU \
+	Register_file \
 	BRAM \
-	I_cache \
-	Register_file
+	D_cache \
+	I_cache
 
 VFLAGS = -Wno-fatal --timescale 1ns/1ps
 
@@ -42,6 +43,10 @@ CYAN  = \033[1;36m
 GREEN = \033[1;32m
 RED   = \033[1;31m
 RESET = \033[0m
+
+# Target-specific Variable Values: https://www.gnu.org/software/make/manual/html_node/Target_002dspecific.html
+# --public-flat-rw: https://verilator.org/guide/latest/exe_verilator.html#cmdoption-public-flat-rw
+build/test/D_cache/sim: VFLAGS += --public-flat-rw
 
 # $(@D) 代表 $@ 的目錄名稱
 $(TEST_NAMES:%=build/test/%/sim): build/test/%/sim: test/%.cpp $(DEPS) module/bram.h
