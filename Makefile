@@ -19,7 +19,8 @@ DEPS = $(DEPS_:%=$(DIR)/%)
 
 TESTS = \
 	ALU \
-	BRAM
+	BRAM \
+	Register_file
 
 VFLAGS = -Wno-fatal --timescale 1ns/1ps
 
