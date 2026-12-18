@@ -23,18 +23,14 @@ module Cpu(
     logic [31:0] instrF;
     logic imReadyF;
 
-    // -- PLACEHOLDER: EX-stage signals Branch_prediction needs, not
-    // wired yet since EX hasn't been written. Currently UNDRIVEN (will
-    // read as 'x' in simulation) -- connect these once EX exists:
-    //   takenE  <- actual branch comparison result in EX
+    // -- EX-stage signals Branch_prediction needs (driven in the EX section) --
+    // takenE: actual branch outcome.
     //
-    // pcTargetE_recovery does NOT need a redo adder in EX -- the
-    // target address is PC-relative and was already computed ONCE
-    // here in F as pc_plusSextF. It just needs to be carried forward
-    // through the pipeline registers (as pc_plusSextD -> pc_plusSextE)
-    // alongside pc_plus4F/D/E, so that EX can simply MUX between the
-    // two carried-forward sums based on the actual branch outcome
-    // (zero/takenE) once it resolves -- no new arithmetic needed.
+    // pcTargetE_recovery does NOT need a redo adder in EX -- the target
+    // address is PC-relative and was already computed ONCE in F as
+    // pc_plusSextF. It is carried forward through the pipeline registers
+    // (pc_plusSextD -> pc_plusSextE) alongside pc_plus4F/D/E, and EX just
+    // MUXes between the two sums based on takenE.
     logic takenE;
     logic [31:0] pcTargetE_recovery;
 
