@@ -30,15 +30,7 @@ module pipeline_hazard_handler(
     output logic stall_m,
     output logic flush_w,
 
-    // -- branch_stall: exposed for Branch_prediction's `en` gating
-    // (en = branchE && !branch_stall). When EX is stalled, whatever
-    // branch instruction currently sits in EX hasn't actually finished
-    // resolving this cycle -- so its outcome must not be treated as a
-    // completed resolution (no FSM update, no mispredict check) until
-    // it's no longer stalled. If EX doesn't hold a branch at all,
-    // branch_stall's value is irrelevant (branchE=0 already gates `en`
-    // to 0 regardless) -- so `branch_stall = stall_e` covers both cases
-    // with no extra conditioning needed.
+    // EX stalled -> the branch in EX is not resolved yet; gates Branch_prediction's `en`
     output logic branch_stall
     );
 
