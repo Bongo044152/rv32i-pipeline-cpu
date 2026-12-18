@@ -1,6 +1,5 @@
 
-- 準備整合測試 (test/Cpu.cpp，EX 級 takenE 還沒接線)
-- 決定 lwStall 要不要排除 x0，再補測試
+- 準備整合測試 (test/Cpu.cpp)，含 jal 不會 mispredict
+- 實測 D_cache 的 addr 在 miss 途中改變會不會污染
 - 兩個疑似 bug 做最小重現：jal forwarding、連續 branch
-- tb/*.sv 要刪還是移植
 - ...
