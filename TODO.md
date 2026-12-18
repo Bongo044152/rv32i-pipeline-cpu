@@ -1,5 +1,6 @@
 
-- 思考 Branch_prediction 與 pipeline_hazard_handler 應該怎麼測試
-- 準備相關環境
-- test D_cache: 讀完 ai 寫的測試
+- 準備整合測試 (test/Cpu.cpp，EX 級 takenE 還沒接線)
+- 決定 lwStall 要不要排除 x0，再補測試
+- 兩個疑似 bug 做最小重現：jal forwarding、連續 branch
+- tb/*.sv 要刪還是移植
 - ...
