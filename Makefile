@@ -22,7 +22,9 @@ TEST_NAMES = \
 	Register_file \
 	BRAM \
 	D_cache \
-	I_cache
+	I_cache \
+	Branch_prediction \
+	pipeline_hazard_handler
 
 VFLAGS = -Wno-fatal --timescale 1ns/1ps
 
@@ -46,7 +48,7 @@ RESET = \033[0m
 
 # Target-specific Variable Values: https://www.gnu.org/software/make/manual/html_node/Target_002dspecific.html
 # --public-flat-rw: https://verilator.org/guide/latest/exe_verilator.html#cmdoption-public-flat-rw
-build/test/D_cache/sim: VFLAGS += --public-flat-rw
+build/test/D_cache/sim build/test/Branch_prediction/sim: VFLAGS += --public-flat-rw
 
 # $(@D) 代表 $@ 的目錄名稱
 $(TEST_NAMES:%=build/test/%/sim): build/test/%/sim: test/%.cpp $(DEPS) module/bram.h
