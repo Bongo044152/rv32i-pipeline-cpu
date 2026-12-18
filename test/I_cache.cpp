@@ -113,5 +113,27 @@ main()
     fetch(dut, ram, "conflict miss", 0x80, 3);
     fetch(dut, ram, "evicted, miss again", 0x00, 3);
 
+    /**
+     * test: addr changes during refill
+     *   mispredict 會讓 PC (addr) 在 refill 途中改變。
+     *   refill 必須用 miss 當下的位址，不能用即時的 addr。
+     *   A = 0x20 (index 8~11)，B = 0x60 (index 24~27)，兩者都還沒進 cache。
+     *   1. addr = A，miss(state 0 -> 1)。(clock 0)
+     *   2. addr 改成 B，走完 state 1、state 2。(clock 1~2)
+     *   3. A 的 block 必須完整、正確地填好：讀 A 要 hit。
+     *   4. B 沒被填過：讀 B 要 miss，且資料是 B 的內容，不是被污染的值。
+     */
+    dut.addr = 0x20;
+    dut.eval();
+    tick(dut, ram); // state: 0 -> 1
+    dut.addr = 0x60;
+    dut.eval();
+    tick(dut, ram); // state: 1 -> 2
+    tick(dut, ram); // state: 2 -> 0, eval() 穩定訊號
+    fetch(dut, ram, "refill of A survives addr change", 0x20, 0);
+    fetch(dut, ram, "word 1 of A", 0x24, 0);
+    fetch(dut, ram, "word 3 of A", 0x2c, 0);
+    fetch(dut, ram, "B was not filled, miss", 0x60, 3);
+
     return fail;
 }
