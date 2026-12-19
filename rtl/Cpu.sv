@@ -300,15 +300,21 @@ module Cpu(
     assign SrcBE = ALUSrcE ? immExtE : SrcBE_reg;
 
     // -- ALU -- //
-    logic [31:0] ALUResultE;
+    logic [31:0] ALUOutE, ALUResultE;
     logic zeroE;
     ALU alu_inst (
         .ALUOp(ALUCtrlE),
         .A(SrcAE),
         .B(SrcBE),
-        .Out(ALUResultE),
+        .Out(ALUOutE),
         .Zero(zeroE)
     );
+
+    // jal does not produce a result through the ALU, but its rd (pc+4) must
+    // be forwardable from M like any other ALU result. Selecting pc_plus4E
+    // here makes ALUResultM already hold the right value when jal is in M.
+    // (A jal's memory address is unused: MemWen = 0 and WBSrc != 01.)
+    assign ALUResultE = (WBSrcE == 2'b10) ? pc_plus4E : ALUOutE;
 
     // -- actual branch resolution (only beq is supported: taken means
     // rs1E == rs2E, i.e. the ALU's sub result is zero) -- //
