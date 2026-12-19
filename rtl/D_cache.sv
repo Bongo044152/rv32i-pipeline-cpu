@@ -93,12 +93,21 @@ module D_cache(
     assign addr_tag = addr[11:6];
 
 
+    // addr may change during a miss, so states 1-4 must use this copy to
+    // refill the block that actually missed. State 0 still follows the live
+    // addr (hit detection, victim selection, first BRAM access).
+    logic [31:0] addr_reg;
+    logic [31:0] addr_blk;      // the address the miss sequence works on
+    logic [5:0] blk_tag;
+    assign addr_blk = (state == 3'd0) ? addr : addr_reg;
+    assign blk_tag = addr_blk[11:6];
+
     // four cache_table entries belonging to the same 128-bit block
     // (same block-group bits, differing only in the low 2 word-select bits)
     genvar i;
     generate
         for (i = 0; i <= 3; i = i + 1) begin : gen_addr_index_arr
-            assign addr_index_arr[i] = {addr_index[3:2], i[1:0]};
+            assign addr_index_arr[i] = {addr_blk[5:4], i[1:0]};
         end
     endgenerate
 
@@ -138,8 +147,8 @@ module D_cache(
     logic [63:0] bram_write_data0;
     logic [63:0] bram_write_data1;
 
-    assign bram_read_addr0 = {addr[31:6], addr_index[3:2], 1'd0, 3'b000}; // +0
-    assign bram_read_addr1 = {addr[31:6], addr_index[3:2], 1'd1, 3'b000}; // +8
+    assign bram_read_addr0 = {addr_blk[31:6], addr_blk[5:4], 1'd0, 3'b000}; // +0
+    assign bram_read_addr1 = {addr_blk[31:6], addr_blk[5:4], 1'd1, 3'b000}; // +8
 
     // NOTE: way_reg for lately state
     assign bram_write_addr0 = way?
@@ -197,6 +206,7 @@ module D_cache(
                     // real eviction needed: write-back issued this cycle
                     // (see always_comb below), goto `state 1`
                     way_reg <= way; // latch the decision before it can drift
+                    addr_reg <= addr;
                     state <= 3'd1;
                 end else begin
                     // no eviction needed (target way is empty): skip the
@@ -205,6 +215,7 @@ module D_cache(
                     // (see always_comb below), so it's already in flight by
                     // the time state 3 consumes doutb.
                     way_reg <= way; // latch the decision before it can drift
+                    addr_reg <= addr;
                     state <= 3'd3;
                 end
             end
@@ -219,8 +230,8 @@ module D_cache(
 
                 if(way_reg == 0 /* cache 0 */) begin
                     // update data
-                    cache0[addr_index_arr[0]] <= { 2'b11 /* vaild, RLU */, addr_tag /* tag */, doutb[31:0] /* data */};
-                    cache0[addr_index_arr[1]] <= { 2'b11 /* vaild, RLU */, addr_tag /* tag */, doutb[63:32] /* data */};
+                    cache0[addr_index_arr[0]] <= { 2'b11 /* vaild, RLU */, blk_tag /* tag */, doutb[31:0] /* data */};
+                    cache0[addr_index_arr[1]] <= { 2'b11 /* vaild, RLU */, blk_tag /* tag */, doutb[63:32] /* data */};
                     // update rlu
                     cache1[addr_index_arr[0]][38] <= 1'b0;
                     cache1[addr_index_arr[1]][38] <= 1'b0;
@@ -228,8 +239,8 @@ module D_cache(
                     /* cache 1 */
 
                     // update data
-                    cache1[addr_index_arr[0]] <= { 2'b11 /* vaild, RLU */, addr_tag /* tag */, doutb[31:0] /* data */};
-                    cache1[addr_index_arr[1]] <= { 2'b11 /* vaild, RLU */, addr_tag /* tag */, doutb[63:32] /* data */};
+                    cache1[addr_index_arr[0]] <= { 2'b11 /* vaild, RLU */, blk_tag /* tag */, doutb[31:0] /* data */};
+                    cache1[addr_index_arr[1]] <= { 2'b11 /* vaild, RLU */, blk_tag /* tag */, doutb[63:32] /* data */};
                     // update rlu
                     cache0[addr_index_arr[0]][38] <= 1'b0;
                     cache0[addr_index_arr[1]][38] <= 1'b0;
@@ -240,8 +251,8 @@ module D_cache(
 
                 if(way_reg == 0 /* cache 0 */) begin
                     // update data
-                    cache0[addr_index_arr[2]] <= { 2'b11 /* vaild, RLU */, addr_tag /* tag */, doutb[31:0] /* data */};
-                    cache0[addr_index_arr[3]] <= { 2'b11 /* vaild, RLU */, addr_tag /* tag */, doutb[63:32] /* data */};
+                    cache0[addr_index_arr[2]] <= { 2'b11 /* vaild, RLU */, blk_tag /* tag */, doutb[31:0] /* data */};
+                    cache0[addr_index_arr[3]] <= { 2'b11 /* vaild, RLU */, blk_tag /* tag */, doutb[63:32] /* data */};
                     // update rlu
                     cache1[addr_index_arr[2]][38] <= 1'b0;
                     cache1[addr_index_arr[3]][38] <= 1'b0;
@@ -249,8 +260,8 @@ module D_cache(
                     /* cache 1 */
 
                     // update data
-                    cache1[addr_index_arr[2]] <= { 2'b11 /* vaild, RLU */, addr_tag /* tag */, doutb[31:0] /* data */};
-                    cache1[addr_index_arr[3]] <= { 2'b11 /* vaild, RLU */, addr_tag /* tag */, doutb[63:32] /* data */};
+                    cache1[addr_index_arr[2]] <= { 2'b11 /* vaild, RLU */, blk_tag /* tag */, doutb[31:0] /* data */};
+                    cache1[addr_index_arr[3]] <= { 2'b11 /* vaild, RLU */, blk_tag /* tag */, doutb[63:32] /* data */};
                     // update rlu
                     cache0[addr_index_arr[2]][38] <= 1'b0;
                     cache0[addr_index_arr[3]][38] <= 1'b0;

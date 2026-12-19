@@ -271,5 +271,31 @@ main()
     expect("table: way 0 entry 5 from BRAM", entry(dut, 0, 5),
            make_entry(1, 1, word(0x54)));
 
+    /**
+     * test: addr changes during a miss
+     *   0x60 / 0xa0 的 index 相同 (group 2)，tag 分別為 1 / 2，此 group
+     * 還是空的。
+     *   1. 0x60 cold miss，進 state 3。(clock 0)
+     *   2. CPU 把 addr 改成 0xa0。(clock 1 / state 3)
+     *   3. FSM(state 3 / 4) 繼續 refill，必須填的還是 0x60 的 block。
+     *      (clock 2 / state 4)
+     *   4. 0xa0 沒有被填進來，不能 hit。
+     */
+    dut.req_valid = 1;
+    dut.addr = 0x60;
+    dut.wen = 0;
+    dut.eval();
+    tick(dut, ram);
+    dut.addr = 0xa0;
+    dut.eval();
+    tick(dut, ram);
+    tick(dut, ram);
+    dut.req_valid = 0;
+    dut.eval();
+    expect_block(dut, "table: refill used the latched addr", 0, 8, 1, 1, 0x60);
+    expect("table: way 1 untouched", entry(dut, 1, 8), 0);
+    load(dut, ram, "refilled block hits", 0x60, 0, word(0x60));
+    load(dut, ram, "changed addr was not filled", 0xa0, 3, word(0xa0));
+
     return fail;
 }
