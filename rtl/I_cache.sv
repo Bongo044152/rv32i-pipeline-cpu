@@ -72,15 +72,20 @@ module I_cache(
     assign addr_tag = addr[11:7];
 
     // addr may change during a refill (mispredict redirects PC), so states 1/2 must
-    // use this copy to fill the block that actually missed.
+    // use this copy to fill the block that actually missed. State 0 still
+    // follows the live addr (hit detection, first BRAM access).
     logic [31:0] addr_reg;
+    logic [31:0] addr_blk;      // the address the refill sequence works on
+    logic [4:0] blk_tag;
+    assign addr_blk = (state == 2'b00) ? addr : addr_reg;
+    assign blk_tag = addr_blk[11:7];
 
     // four cache_table entries belonging to the same 128-bit block
     // (same block-group bits, differing only in the low 2 word-select bits)
-    assign addr_index0 = {addr_reg[6:4], 2'd0};
-    assign addr_index1 = {addr_reg[6:4], 2'd1};
-    assign addr_index2 = {addr_reg[6:4], 2'd2};
-    assign addr_index3 = {addr_reg[6:4], 2'd3};
+    assign addr_index0 = {addr_blk[6:4], 2'd0};
+    assign addr_index1 = {addr_blk[6:4], 2'd1};
+    assign addr_index2 = {addr_blk[6:4], 2'd2};
+    assign addr_index3 = {addr_blk[6:4], 2'd3};
 
     // -- hit detection -- //
     assign cache_valid = cache_table[addr_index][37];
@@ -100,8 +105,8 @@ module I_cache(
     logic [31:0] bram_addr0;
     logic [31:0] bram_addr1;
 
-    assign bram_addr0 = {addr[31:7], addr_index[4:2], 1'd0, 3'b000};
-    assign bram_addr1 = {addr_reg[31:7], addr_reg[6:4], 1'd1, 3'b000};
+    assign bram_addr0 = {addr_blk[31:7], addr_blk[6:4], 1'd0, 3'b000};
+    assign bram_addr1 = {addr_blk[31:7], addr_blk[6:4], 1'd1, 3'b000};
 
     // -- FSM: state transition + cache_table write --
     initial state = 2'b00;
@@ -116,13 +121,13 @@ module I_cache(
                 end
             end
             2'b01: begin // state 1: Read Data, Update Cache (first half)
-                cache_table[addr_index0] <= {1'b1, addr_reg[11:7], douta[31:0]};
-                cache_table[addr_index1] <= {1'b1, addr_reg[11:7], douta[63:32]};
+                cache_table[addr_index0] <= {1'b1, blk_tag, douta[31:0]};
+                cache_table[addr_index1] <= {1'b1, blk_tag, douta[63:32]};
                 state <= 2'b10;
             end
             2'b10: begin // state 2: Update Cache (second half)
-                cache_table[addr_index2] <= {1'b1, addr_reg[11:7], douta[31:0]};
-                cache_table[addr_index3] <= {1'b1, addr_reg[11:7], douta[63:32]};
+                cache_table[addr_index2] <= {1'b1, blk_tag, douta[31:0]};
+                cache_table[addr_index3] <= {1'b1, blk_tag, douta[63:32]};
                 state <= 2'b00;
             end
             default: state <= 2'b00;
