@@ -15,12 +15,22 @@ struct Led {
     int mispredicts;  // 寫入當下，累計 mispredictE 為 1 的 clock 數
 };
 
+// branch 在 E 且被 stall (branch_stall = 1) 的 clock 數，
+// 以及其中 FSM 被更新、或 mispredictE 被拉起來的 clock 數
+static int stalled_branch = 0;
+static int stalled_branch_bad = 0;
+
 // 一個 clock：BRAM 在 edge 前取樣 addra/addrb，edge 後 douta/doutb 更新
 static void
 tick(VCpu &cpu, Bram &ram)
 {
     cpu.clk = 0;
     cpu.eval();
+    // edge 前的組合訊號。branch_stall 時 FSM 的 state 不能變
+    bool stalled =
+        cpu.rootp->Cpu__DOT__branch_stall && cpu.rootp->Cpu__DOT__branchE;
+    bool mispredict = cpu.rootp->Cpu__DOT__mispredictE;
+    int state = cpu.rootp->Cpu__DOT__branch_pred__DOT__fsm__DOT__state;
     ram.tick_a(cpu.addra, 0, 0);
     ram.tick_b(cpu.addrb, cpu.dinb, cpu.web);
     cpu.clk = 1;
@@ -28,6 +38,12 @@ tick(VCpu &cpu, Bram &ram)
     cpu.douta = ram.douta;
     cpu.doutb = ram.doutb;
     cpu.eval();
+    if (stalled) {
+        stalled_branch++;
+        if (mispredict ||
+            cpu.rootp->Cpu__DOT__branch_pred__DOT__fsm__DOT__state != state)
+            stalled_branch_bad++;
+    }
 }
 
 int
@@ -64,6 +80,7 @@ main(int argc, char **argv)
         3,                  // 6a. 連續三個 not taken 的 beq
         5,                  // 6b. 連續三個 taken 的 beq
         10,                 // 6c. 往回的 beq 迴圈，接著再一個 beq
+        3,                  // 6d. branch 在 E 時被 D-cache miss stall
         7,                  // 7. sw 後 lw
         8,                  // 8. load-use
         3,                  // 9. load 後接 beq
@@ -120,6 +137,23 @@ main(int argc, char **argv)
     } else {
         std::printf("[FAIL] jal does not mispredict: mispredicts = %d\n",
                     got.size() >= 2 ? got[1].mispredicts : -1);
+        fail = 1;
+    }
+
+    /**
+     * test: branch stalled in E
+     *   branch 在 E 級遇到 stall (D-cache miss) 時，同一個 branch 會在 E
+     *   停留很多 clock，但只能在 stall 結束那個 clock 解析一次。
+     *   1. 程式有 branch 在 E 被 stall (stalled_branch > 0)，
+     *      否則這個測試沒有檢查到東西。
+     *   2. 這些 stall 的 clock 裡 mispredictE 必須是 0、FSM state 不能變。
+     */
+    if (stalled_branch > 0 && stalled_branch_bad == 0) {
+        std::printf("[PASS] branch stalled in E\n");
+    } else {
+        std::printf(
+            "[FAIL] branch stalled in E: %d clocks stalled, %d clocks bad\n",
+            stalled_branch, stalled_branch_bad);
         fail = 1;
     }
 

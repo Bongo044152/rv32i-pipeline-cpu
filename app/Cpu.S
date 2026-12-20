@@ -103,6 +103,21 @@ _start:
     addi x16, x16, 100
 22: sw   x16, 0x100(x0)
 
+    # 6d. branch 在 E 時，前一道 sw 在 M 碰到 D-cache miss (stall_e)。
+    #     branch 被 stall 的 clock 不能更新 FSM、也不能發出 mispredict。
+    #     一個 taken、一個 not taken，不論 FSM 當時的狀態，至少有一個會
+    #     被誤更新 / 誤判。0x600 / 0x640 都是還沒碰過的 block (cold miss)。
+    #     預期 3
+    addi x17, x0, 0
+    sw   x0, 0x600(x0)
+    beq  x0, x0, 23f
+    addi x17, x17, 100
+23: sw   x0, 0x640(x0)
+    beq  x1, x0, 24f
+    addi x17, x17, 2
+24: addi x17, x17, 1
+    sw   x17, 0x100(x0)
+
     # ===== 資料存取 =====
 
     # 7. sw 後 lw 同一個位址，預期 7
