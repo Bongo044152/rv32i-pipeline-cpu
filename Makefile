@@ -32,11 +32,38 @@ VFLAGS = -Wno-fatal --timescale 1ns/1ps
 
 all: app
 
-# 只檢查 RTL 語法與接線
-app: test $(DEPS)
-	verilator --lint-only $(VFLAGS) --top-module Cpu $(DEPS)
+# Cpu 的 simulator (verilator) + 程式 (as / ld / objcopy)
+APP = build/app
+AS = riscv32-unknown-elf-as
+LD = riscv32-unknown-elf-ld
+OBJCOPY = riscv32-unknown-elf-objcopy
 
-run:
+app: test $(APP)/sim $(APP)/Cpu.bin
+
+# --public-flat-rw：app/Cpu.cpp 要讀 mispredictE
+$(APP)/sim: app/Cpu.cpp $(DEPS) module/bram.h
+	@mkdir -p $(APP)
+	verilator --cc --exe --build -j 0 $(VFLAGS) --public-flat-rw \
+		--top-module Cpu $(DEPS) $< --Mdir $(APP)/obj -o sim \
+		-CFLAGS -I$(CURDIR)/module
+	@cp $(APP)/obj/sim $@
+
+# 連結到 0x800（app/Cpu.ld），-Map 可查 label 位址
+$(APP)/Cpu.elf: app/Cpu.S app/Cpu.ld
+	@mkdir -p $(APP)
+	$(AS) -march=rv32i -mabi=ilp32 $< -o $(APP)/Cpu.o
+	$(LD) -e 0x800 -T app/Cpu.ld -Map=$(APP)/Cpu.map $(APP)/Cpu.o -o $@
+
+$(APP)/Cpu.bin: $(APP)/Cpu.elf
+	$(OBJCOPY) -O binary -j .text $< $@
+
+run: $(APP)/sim $(APP)/Cpu.bin
+	@printf '$(CYAN)[RUN] Cpu$(RESET)\n'
+	@if $(APP)/sim $(APP)/Cpu.bin; then \
+		printf '$(GREEN)[ OK ] Cpu$(RESET)\n'; \
+	else \
+		printf '$(RED)[FAIL] Cpu$(RESET)\n'; exit 1; \
+	fi
 
 test: $(TEST_NAMES:%=build/%.ok)
 
