@@ -28,7 +28,7 @@ module pipeline_hazard_handler(
     output logic stall_e,
     output logic flush_e,
     output logic stall_m,
-    output logic flush_w,
+    output logic stall_w,
 
     // EX stalled -> the branch in EX is not resolved yet; gates Branch_prediction's `en`
     output logic branch_stall
@@ -61,9 +61,12 @@ module pipeline_hazard_handler(
     // -- stall/flush: 3-tier PRIORITY logic (mutually exclusive, not OR'd) -- //
     //
     // Priority 1 (highest): D-cache miss -- overrides everything else,
-    //   stalls the entire pipeline F/D/E/M and inserts a bubble into
-    //   MEM/WB (flush_w) so the not-yet-valid memory result never
-    //   appears to retire in WB while the miss is still being serviced.
+    //   stalls the entire pipeline F/D/E/M and holds MEM/WB (stall_w) so
+    //   the not-yet-valid memory result never enters WB while the miss
+    //   is still being serviced. W is held (not flushed) because the
+    //   stalled E stage may still be forwarding from it: flushing W
+    //   would turn it into a bubble on the 2nd stall cycle, and E (whose
+    //   rd1E/rd2E are frozen) would fall back to the stale register value.
     //
     // Priority 2: branch mispredict (PCSrcE) and lw stall -- both are
     //   detected in the EX stage but check DIFFERENT instruction
@@ -91,7 +94,7 @@ module pipeline_hazard_handler(
             stall_e = 1'b1;
             flush_e = 1'b0;
             stall_m = 1'b1;
-            flush_w = 1'b1;
+            stall_w = 1'b1;
         end
         else if (pcSrcE || lwStall) begin
             stall_f = lwStall;
@@ -100,7 +103,7 @@ module pipeline_hazard_handler(
             stall_e = 1'b0;
             flush_e = lwStall || pcSrcE;
             stall_m = 1'b0;
-            flush_w = 1'b0;
+            stall_w = 1'b0;
         end
         else if (icacheStall) begin
             stall_f = 1'b1;
@@ -109,7 +112,7 @@ module pipeline_hazard_handler(
             stall_e = 1'b0;
             flush_e = 1'b0;
             stall_m = 1'b0;
-            flush_w = 1'b0;
+            stall_w = 1'b0;
         end
         else begin
             stall_f = 1'b0;
@@ -118,7 +121,7 @@ module pipeline_hazard_handler(
             stall_e = 1'b0;
             flush_e = 1'b0;
             stall_m = 1'b0;
-            flush_w = 1'b0;
+            stall_w = 1'b0;
         end
     end
 

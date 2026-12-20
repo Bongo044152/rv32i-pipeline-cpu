@@ -410,15 +410,17 @@ module Cpu(
         RegFileWenM, WBSrcM, ALUResultM, dataM, rdM, pc_plus4M
     };
 
-    // NOTE: W never stalls (it's the final stage, nothing behind it to
-    // protect from overrun) -- enable is tied permanently to 0 (always
-    // load, per Register's active-low convention). Only flush_w exists
-    // in pipeline_hazard_handler's output list; there is no stall_w.
-    logic flush_w;
+    // NOTE: W is held (stall_w) while a D-cache miss is serviced, NOT
+    // flushed. The stalled E stage may still forward from W (its
+    // rd1E/rd2E are frozen), so W must keep the instruction it has;
+    // a flush would drop the forwarded value on the 2nd stall cycle.
+    // M's result is not valid yet, so it must not enter W either --
+    // holding W covers that too. Never flushed, hence flush tied to 0.
+    logic stall_w;
     Register #(.Size(MEM_WB_WIDTH)) mem_wb_reg (
         .clk(clk),
-        .flush(flush_w),
-        .enable(1'b0),
+        .flush(1'b0),
+        .enable(stall_w),
         .data(mem_wb_data),
         .out(mem_wb_out)
     );
@@ -448,16 +450,16 @@ module Cpu(
 
     // -- drive Register_file's write side (wenW/wdataW already
     // declared back in Decode) -- //
-    assign wenW   = RegFileWenW;
+    // W is held during a D-cache miss, so don't write the register file
+    // again on the stall cycles (forwarding still uses RegFileWenW).
+    assign wenW   = RegFileWenW && !stall_w;
     assign wdataW = ResultW;
 
     // ================= Hazard Unit ================= //
     // Wired last since it needs signals from every stage. Connects to
     // all the stall/flush/forward placeholders declared throughout
     // (stall_f/stall_d/flush_d/stall_e/flush_e/forwardAE/forwardBE/
-    // stall_m/branch_stall) plus flush_w (new declaration below, since
-    // W's Register no longer needs a stall_w -- see NOTE above
-    // mem_wb_reg).
+    // stall_m/branch_stall/stall_w).
     logic resSrcE_isLoad;
     assign resSrcE_isLoad = (WBSrcE == 2'b01);
 
@@ -483,7 +485,7 @@ module Cpu(
         .stall_e(stall_e),
         .flush_e(flush_e),
         .stall_m(stall_m),
-        .flush_w(flush_w),
+        .stall_w(stall_w),
         .branch_stall(branch_stall)
     );
 

@@ -107,7 +107,7 @@ main()
      *   的 16 種組合，優先序：dcache > (mispredict | lw) > icache。
      *   mispredict 與 lw stall 同時成立不可能發生
      *   (E 級同一條指令不能既是 branch 又是 lw)，所以不測。
-     *   期望值順序：stall_f stall_d flush_d stall_e flush_e stall_m flush_w
+     *   期望值順序：stall_f stall_d flush_d stall_e flush_e stall_m stall_w
      */
     struct Expect {
         const char *name;
@@ -142,7 +142,7 @@ main()
                              : i ? icache
                                  : none;
         int got[7] = {dut.stall_f, dut.stall_d, dut.flush_d, dut.stall_e,
-                      dut.flush_e, dut.stall_m, dut.flush_w};
+                      dut.flush_e, dut.stall_m, dut.stall_w};
         int got_bits = 0, want_bits = 0;
         for (int k = 0; k < 7; k++) {
             got_bits = got_bits << 1 | got[k];
