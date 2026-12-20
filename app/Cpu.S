@@ -1,11 +1,19 @@
 # Cpu 整合測試程式。每個 checkpoint 用 sw 寫 leds (0x100)，
 # 預期的順序寫在 Cpu.cpp。
+.option norelax   # linker relaxation 會縮短程式，.org 的位址就不準了
 .text
 .globl _start
 _start:
+    # ===== I-cache 初始狀態 =====
+    # 第一道指令就跳到 0xf90。Cpu.cpp 讓所有沒初始化的 bit 都是 1，
+    # I-cache 的 valid / tag 若沒清成 0，tag 0x1f 會誤判 hit，取到沒填過
+    # 的資料。要放在最前面：後面的程式會把整個 cache 填過一遍。預期 0x4d
+    jal  x0, far
+
+main:
     # ===== 指令流程 =====
 
-    # 1. jal 後緊接著讀 rd（forwarding 距離 1），jal 在 0x800，rd = 0x804
+    # 1. jal 後緊接著讀 rd（forwarding 距離 1），jal 在 0x804，rd = 0x808
     jal  x1, 1f
 1:  addi x2, x1, 0
     sw   x2, 0x100(x0)
@@ -118,6 +126,34 @@ _start:
 24: addi x17, x17, 1
     sw   x17, 0x100(x0)
 
+    # 6e. forwarding 加 D-cache miss。M 的 sw miss 時 E 被 stall，
+    #     E 要的值來自 W。.balign 16 讓這幾道指令落在同一個 I-cache
+    #     block，中間才不會夾 I-cache miss 的 bubble。0x680 / 0x6c0 /
+    #     0x700 都是還沒碰過的 block (cold miss)。
+
+    # 6e-1. W -> ALU，預期 42
+    .balign 16
+    addi x21, x0, 41
+    sw   x0, 0x680(x0)
+    addi x22, x21, 1
+    sw   x22, 0x100(x0)
+
+    # 6e-2. W -> sw 的資料，預期 55
+    .balign 16
+    addi x25, x0, 55
+    sw   x0, 0x6c0(x0)
+    sw   x25, 0x100(x0)
+
+    # 6e-3. W -> beq 的比較。值被當成舊值會走到錯誤路徑 (+99)，預期 66
+    .balign 16
+    addi x23, x0, 66
+    addi x26, x0, 66
+    sw   x0, 0x700(x0)
+    beq  x26, x23, 25f
+    addi x24, x24, 99
+25: addi x24, x24, 66
+    sw   x24, 0x100(x0)
+
     # ===== 資料存取 =====
 
     # 7. sw 後 lw 同一個位址，預期 7
@@ -168,14 +204,17 @@ _start:
 
     # 11. sw 到之後才會抓的指令位址 victim，寫入死迴圈 (jal x0, 0)。
     #     若寫進了 instruction memory，最後的 checkpoint 就出不來。
-    lui  x1, %hi(victim)
+    # 沒有 lui：0x1000 加上 %lo(victim) (符號擴展後為負) = victim 的位址
+    addi x1, x0, 1
+    slli x1, x1, 12
     addi x1, x1, %lo(victim)
     addi x2, x0, 0x6f
     sw   x2, 0(x1)
 
     # 11a. lw instruction memory (0x900)，預期 0 (x6 先放非 0，確認有被蓋掉)
     addi x6, x0, 9
-    lui  x7, 1
+    addi x7, x0, 1
+    slli x7, x7, 12
     addi x7, x7, -0x700
     lw   x6, 0(x7)
     sw   x6, 0x100(x0)
@@ -183,7 +222,8 @@ _start:
     # 11b. lw 超出 0xfff 的位址 (0x2000)，預期先 7 再 0
     sw   x8, 0x100(x0)
     addi x6, x0, 9
-    lui  x7, 2
+    addi x7, x0, 1
+    slli x7, x7, 13
     lw   x6, 0(x7)
     sw   x6, 0x100(x0)
 
@@ -208,3 +248,10 @@ victim:
 
 end:
     jal  x0, end
+
+    # 這塊放在 0xf90 (tag = 0x1f、index = 0x10)，見 _start
+    .org 0x790
+far:
+    addi x5, x0, 0x4d
+    sw   x5, 0x100(x0)
+    jal  x0, main

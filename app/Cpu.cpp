@@ -9,6 +9,7 @@
 #include "VCpu.h"
 #include "VCpu___024root.h"  // --public-flat-rw：讀 mispredictE
 #include "bram.h"
+#include "verilated.h"
 
 struct Led {
     uint16_t value;
@@ -61,6 +62,8 @@ main(int argc, char **argv)
         return 1;
     }
 
+    // 沒有初始值的 bit 全部設成 1（預設是 0，會掩蓋沒初始化的問題）
+    Verilated::randReset(1);
     VCpu cpu;
     Bram ram;
     // 程式放在 instruction memory，PC 從 0x800 開始
@@ -71,7 +74,8 @@ main(int argc, char **argv)
 
     // 預期的 leds 序列（對應 Cpu.S 的 checkpoint，編號同 Cpu.S）
     const std::vector<uint16_t> want = {
-        0x804,              // 1. jal 後立刻讀 rd = pc + 4
+        0x4d,               // I-cache 沒初始化的 valid / tag 不能誤判 hit
+        0x808,              // 1. jal 後立刻讀 rd = pc + 4
         1,                  // 2. 連續 jal
         3,                  // 3. beq 與往回的 jal 交替的迴圈
         1,                  // 4. 連續 beq
@@ -81,6 +85,9 @@ main(int argc, char **argv)
         5,                  // 6b. 連續三個 taken 的 beq
         10,                 // 6c. 往回的 beq 迴圈，接著再一個 beq
         3,                  // 6d. branch 在 E 時被 D-cache miss stall
+        42,                 // 6e-1. forwarding W -> ALU，同時 D-cache miss
+        55,                 // 6e-2. forwarding W -> sw 的資料，同時 miss
+        66,                 // 6e-3. forwarding W -> beq 的比較，同時 miss
         7,                  // 7. sw 後 lw
         8,                  // 8. load-use
         3,                  // 9. load 後接 beq
@@ -129,14 +136,15 @@ main(int argc, char **argv)
     /**
      * test: jal does not mispredict
      *   jal 在 F 就決定跳轉，預測永遠正確，mispredictE 不應該拉起來。
-     *   1. 第 2 個 checkpoint (jal 的 forwarding 與連續 jal) 之前，
+     *   1. 第 3 個 checkpoint (0x4d、jal 的 forwarding、連續 jal) 之前，
      *      程式裡沒有 beq，mispredictE 累計必須是 0。
      */
-    if (got.size() >= 2 && got[1].mispredicts == 0) {
+    const size_t kJalDone = 2;
+    if (got.size() > kJalDone && got[kJalDone].mispredicts == 0) {
         std::printf("[PASS] jal does not mispredict\n");
     } else {
         std::printf("[FAIL] jal does not mispredict: mispredicts = %d\n",
-                    got.size() >= 2 ? got[1].mispredicts : -1);
+                    got.size() > kJalDone ? got[kJalDone].mispredicts : -1);
         fail = 1;
     }
 
