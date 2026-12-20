@@ -125,6 +125,7 @@ module MMIO_handler(
     */
 
     logic [15:0] leds_reg;
+    initial leds_reg = 16'd0;
     assign leds = leds_reg;
 
     assign dmReady = 1'b1;

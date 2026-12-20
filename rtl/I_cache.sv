@@ -109,7 +109,13 @@ module I_cache(
     assign bram_addr1 = {addr_blk[31:7], addr_blk[6:4], 1'd1, 3'b000};
 
     // -- FSM: state transition + cache_table write --
-    initial state = 2'b00;
+    // D_cache 同樣把 table 清成 0；沒有清的話，valid / tag 是任意值，
+    // 沒填過的 entry 可能被誤判成 hit。
+    initial begin
+        state = 2'b00;
+        for (int i = 0; i < 32; i++)
+            cache_table[i] = '0;
+    end
     always_ff @(posedge clk) begin
         case (state)
             2'b00: begin // state 0: Accept Logic
