@@ -119,6 +119,8 @@ RAM IP。之後移植到 Verilator：
 
 ### 3.1 Branch Prediction 的設計
 
+![Branch_prediction schematic](images/branch_prediction.png)
+
 Controller 放在 F，而不是 D 的理由是因為 PC+4 需要在 F 階段就完成，因此 Branch Prediction 就必須要在 F 階段就要完成預測。
 
 Branch Prediction 所需內容包含：
