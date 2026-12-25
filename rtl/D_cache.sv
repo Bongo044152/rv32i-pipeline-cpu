@@ -181,25 +181,18 @@ module D_cache(
                     // state no change
                     state <= 3'd0;
 
-                    // if wen, write data to cache and update rlu
-                    if(wen) begin
-                        if(hit0) begin
-                            /* hit cache 0 */
-
-                            // update data
-                            cache0[addr_index] <= {2'b11 /* vaild + rlu */, addr_tag /* tag */, wdata /* data */};
-
-                            // update rlu
-                            cache1[addr_index][38] <= 1'b0;
-                        end else begin
-                            /* hit cache 1 */
-
-                            // update data
-                            cache1[addr_index] <= {2'b11 /* vaild + rlu */, addr_tag /* tag */, wdata /* data */};
-
-                            // update rlu
-                            cache0[addr_index][38] <= 1'b0;
-                        end
+                    // update rlu on every hit (read or write); on wen also
+                    // write data
+                    if(hit0) begin
+                        /* hit cache 0 */
+                        if(wen) cache0[addr_index] <= {2'b11 /* vaild + rlu */, addr_tag /* tag */, wdata /* data */};
+                        else    cache0[addr_index][38] <= 1'b1;
+                        cache1[addr_index][38] <= 1'b0;
+                    end else begin
+                        /* hit cache 1 */
+                        if(wen) cache1[addr_index] <= {2'b11 /* vaild + rlu */, addr_tag /* tag */, wdata /* data */};
+                        else    cache1[addr_index][38] <= 1'b1;
+                        cache0[addr_index][38] <= 1'b0;
                     end
                 end
                 else if(vaild) begin
