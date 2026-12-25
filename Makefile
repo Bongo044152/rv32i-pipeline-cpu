@@ -30,7 +30,19 @@ VFLAGS = -Wno-fatal --timescale 1ns/1ps
 
 ## command ##
 
+.PHONY: all help
+
 all: app
+
+help:
+	@printf 'make [target]\n\n'
+	@printf '  app      單元測試通過後，建 simulator 與 Cpu.bin (預設)\n'
+	@printf '  test     單元測試\n'
+	@printf '  run      整合測試\n'
+	@printf '  format   clang-format test/*.cpp module/*.h\n'
+	@printf '  clean    刪除 build/\n'
+	@printf '  help     顯示這個說明\n\n'
+	@printf '其他: make -C test/private test (instruction memory 載入測試)\n'
 
 # Cpu 的 simulator (verilator) + 程式 (as / ld / objcopy)
 APP = build/app
