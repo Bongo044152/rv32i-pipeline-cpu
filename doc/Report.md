@@ -375,10 +375,10 @@ Verilator 預設是 0，剛好會把問題藏起來。
 
 | # | 問題 | 症狀 | 原因 | 修法 | 怎麼發現 |
 |---|---|---|---|---|---|
-| 1 | I-cache 太早回報 ready | refill 還沒結束就回報 hit | `imReady` 沒有看 FSM state | 只在 state 0 回報 | 寫 I-cache 測試時【待確認】 |
-| 2 | I-cache refill 填錯位置 | refill 用到新的位址 | miss 途中 PC 改變 | 鎖住 `addr_reg` | 【待確認】 |
-| 3 | `jal` 後讀 `rd` 拿到錯值 | 從 M forward 到 ALU 輸出 | `jal` 的結果是 PC+4 | ALU 後加 mux | 先列為疑似問題再查證【待確認】 |
-| 4 | D-cache miss 途中位址改變 | 同 2 | 同 2 | 鎖住 `addr_reg` | 先列為待實測項目【待確認】 |
+| 1 | I-cache 太早回報 ready | refill 還沒結束就回報 hit | `imReady` 沒有看 FSM state | 只在 state 0 回報 | 寫 I-cache 測試時 |
+| 2 | I-cache refill 填錯位置 | refill 用到新的位址 | miss 途中 PC 改變 | 鎖住 `addr_reg` | ai |
+| 3 | `jal` 後讀 `rd` 拿到錯值 | 從 M forward 到 ALU 輸出 | `jal` 的結果是 PC+4 | ALU 後加 mux | 先列為疑似問題再查證 |
+| 4 | D-cache miss 途中位址改變 | 同 2 | 同 2 | 鎖住 `addr_reg` | 先列為待實測項目 |
 | 5 | I-cache 與 LED 沒有初值 | 沒填過的 entry 可能被判成 hit | 缺 `initial` | 清為 0 | GPT 審查 |
 | 6 | D-cache miss 時 forwarding 的值消失 | 拿到舊的 register 值 | 見下 | `flush_w` 改 `stall_w` | GPT 審查 |
 | 7 | D-cache 讀 hit 不更新 RLU | 剛讀過的 block 可能被換掉 | 只有寫入時更新 | 讀寫都更新 | GPT 審查列為效能問題 |
