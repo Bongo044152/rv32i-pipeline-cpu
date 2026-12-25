@@ -38,9 +38,9 @@
 
 需要：
 
-- Verilator 5s
+- Verilator 5
 - RISC-V bare-metal toolchain
-- GNU make、C++ compiler ...s
+- GNU make、C++ compiler
 
 ```
 $ verilator --version
@@ -53,8 +53,8 @@ warranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 ```
 
 ```sh
-make help                  # 幫助
-make test                   # 單元測試
+make help                  # 列出可用的目標
+make test                  # 單元測試
 make app                   # 單元測試通過後，建 CPU simulator 並組譯 app/Cpu.S
 make run                   # 執行整合測試
 make -C test/private test  # instruction memory 載入與讀取測試
