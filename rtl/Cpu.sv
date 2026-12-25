@@ -240,6 +240,7 @@ module Cpu(
 
     // jal 的 rd (PC+4) 要能從 M forward，所以在 E 就換掉 ALU 輸出。
     // jal 不存取記憶體，當成位址的值應該用不到。
+    // 見 doc/Report.md 4.4 第 3 項
     assign ALUResultE = (WBSrcE == 2'b10) ? pc_plus4E : ALUOutE;
 
     // -- actual branch resolution (only beq is supported: taken means
@@ -316,6 +317,7 @@ module Cpu(
     // D-cache miss 時 hold W 而不是 flush：E 停住時 rd1E / rd2E 不會更新，
     // 可能仍在 forward W 的值；flush 掉會在第 2 個 stall cycle 讀到舊值。
     // M 的結果尚未有效，hold 同時也擋住它進入 W。
+    // 見 doc/Report.md 3.2、4.4 第 6 項
     logic stall_w;
     Register #(.Size(MEM_WB_WIDTH)) mem_wb_reg (
         .clk(clk),

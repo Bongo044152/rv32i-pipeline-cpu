@@ -8,6 +8,8 @@
  *
  * jal 一律 taken，target 在 F 算好。jal 的 branchE = 0，en 不成立，
  * 邏輯上應該不會 mispredict。
+ *
+ * 設計理由與正確性證明：doc/Report.md 3.1
  */
 module Branch_prediction(
     input logic clk,

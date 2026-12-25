@@ -4,6 +4,8 @@
  * 寫入在 negedge，讀取是組合邏輯。pipeline 其他部分用 posedge，所以 W 的
  * 寫入在下一個 posedge 前就完成 (write-first，不需要 bypass mux)。
  * 沒有 reset，初值由 initial 清成 0。
+ *
+ * structural hazard：doc/Report.md 3.2
  */
 module Register_file(
     input logic clk,

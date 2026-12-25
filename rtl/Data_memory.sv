@@ -1,5 +1,7 @@
 /**
  * Data_memory: data 端的位址路由，接 D_cache 與 MMIO_handler
+ *
+ * memory map 與 MMIO：doc/Report.md 1.2、1.3
  */
 
 module Data_memory(

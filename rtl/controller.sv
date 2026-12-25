@@ -25,6 +25,9 @@ endpackage
  *
  * NOTE: load / store / branch 不檢查 func3，lb、sh、bne 等未支援的指令
  * 會被當成 lw、sw、beq。未知的 opcode 全部訊號為 0 (等同 nop)。
+ *
+ * 放在 F 的理由：doc/Report.md 3.1
+ * 支援的指令：doc/Report.md 1.1
  */
 module Controller(
     input logic [2:0] func3,    // instruction[14:12]

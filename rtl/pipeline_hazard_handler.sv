@@ -4,6 +4,8 @@
  *   data hazard:       forwarding；lw 後接使用者時 stall
  *   structural hazard: register file write-first；cache miss 時 stall
  *   control hazard:    branch prediction；mispredict 時 flush
+ *
+ * 分類與優先順序的理由：doc/Report.md 3.2
  */
 
 module pipeline_hazard_handler(

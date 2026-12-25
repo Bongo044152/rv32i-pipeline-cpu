@@ -14,6 +14,8 @@
  *   state 2: 填入後半，回 state 0
  *
  * imReady 只在 state 0 為 1，所以每次 miss 會 stall 3 cycle。
+ *
+ * state 變化與 miss penalty：doc/Report.md 3.3
  */
 module I_cache(
     input logic clk,

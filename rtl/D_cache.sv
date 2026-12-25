@@ -6,6 +6,8 @@
 // cache line: 64 bits
 
 /*
+state 變化與 miss penalty：doc/Report.md 3.3
+
 Address layout (4K, 32bits): {reverse (20), tag (6), index (4), offset (2)};
 */
 

@@ -2,6 +2,8 @@
  * Instr_memory: fetch 端的位址路由，內含 I_cache
  *
  * 合法的 fetch 範圍只有 0x800 ~ 0xfff (memory map 見下方)。
+ *
+ * memory map：doc/Report.md 1.2
  */
 
 module Instr_memory(
