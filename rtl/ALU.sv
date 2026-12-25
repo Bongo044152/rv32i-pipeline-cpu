@@ -1,19 +1,9 @@
 /**
- * Arithmetic Logic Unit (ALU)
+ * ALU: RV32I 子集 (add, sub, and, or, slt, slli)
  *
- * Supports (RV32I subset):
- *   + add  : ALUOp = {shift=0, binv=0, cin=0, op=10}
- *   + sub  : ALUOp = {shift=0, binv=1, cin=1, op=10}
- *   + and  : ALUOp = {shift=0, binv=0, cin=0, op=00}
- *   + or   : ALUOp = {shift=0, binv=0, cin=0, op=01}
- *   + slt  : ALUOp = {shift=0, binv=1, cin=1, op=11}   (signed, overflow-corrected)
- *   + slli : ALUOp = {shift=1, -, -, -}
- *
- * Structure:
- *   - Normal ALU: 32-bit ripple-carry structure built from 32x `little_alu`,
- *     carry propagated bit-to-bit via Cout_bus.
- *   - Shift Logic: separate barrel shifter (5-stage, log2(32)=5) reusing A/B
- *     as shift source / shift amount when ALUOp[4] (shift) is asserted.
+ * ALUOp = {shift, binv, cin, op[1:0]}，編碼見 alu_pkg。
+ * 算術與邏輯由 32 個 little_alu 串成 ripple-carry；
+ * slli 走另一條 5 級 barrel shifter。
  */
  
 package alu_pkg;
@@ -84,17 +74,11 @@ module ALU(
 endmodule
 
 /**
- * ALU Inner Module (1-bit slice)
+ * little_alu: 1-bit slice
  *
- * Supports (ALUOp[3:0] = {binv, cin, [1:0]op}):
- *   + add : 0_10  (binv=0, op=10)
- *   + sub : 1_10  (binv=1, op=10, cin=1 forces A + ~B + 1)
- *   + and : 0_00
- *   +  or : 0_01
- *   + slt : 1_11  (binv=1, cin=1; result = corrected `less` from MSB slice)
- *
- * mux_bus select via ALUOp[1:0]:
- *   00 -> AND, 01 -> OR, 10 -> Sum (add/sub), 11 -> less (slt)
+ * ALUOp = {binv, cin, op[1:0]}
+ * op: 00 AND, 01 OR, 10 Sum (add/sub), 11 less (slt)
+ * less 只有 bit 0 會接上 (MSB 的 sign ^ overflow)，其他 bit 接 0。
  */
 module little_alu(
     input logic [3:0] ALUOp,    // { binv, cin, [1:0]op }

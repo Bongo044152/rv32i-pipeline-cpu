@@ -1,14 +1,11 @@
-
+/**
+ * Data_memory: data 端的位址路由，接 D_cache 與 MMIO_handler
+ */
 
 module Data_memory(
     // D-cache interface
     input logic clk,            // CPU clock source
-    input logic req_valid,      // [Important] CPU is issuing a real request this cycle
-                                 // (gates all FSM activity -- without this,
-                                 // D_cache would opportunistically process
-                                 // whatever `addr` happens to be every cycle,
-                                 // even when the CPU isn't really requesting
-                                 // anything, e.g. during reset or stall)
+    input logic req_valid,      // [Important] 本 cycle 是真的 lw / sw
     input logic [31:0] addr,    // reverse (20) | tag (6) | index (4) | offset (2)
     input logic wen,            // enable data write bit
     input logic [31:0] wdata,   // data to write
@@ -60,23 +57,8 @@ module Data_memory(
     assign mmio_req_vaild = req_valid && to_mmio;
     MMIO_handler mmio_handler(.req_valid(mmio_req_vaild), .data(mmio_data), .dmReady(mmio_dmReady), .*);
 
-    // data + dmReady router (decision)
-    // NOTE: `dmReady` must be explicitly muxed here just like `data` --
-    // it CANNOT be left to the `.*` wildcard connection, because both
-    // D_cache.dmReady and MMIO_handler.dmReady would then implicitly
-    // connect to this SAME outer `dmReady` port (identical name, same
-    // scope), driving it from two sources simultaneously (confirmed via
-    // iverilog: "Unresolved net/uwire dmReady cannot have multiple
-    // drivers").
-    //
-    // to_instr_memory branch: accessing Instruction Memory from the
-    // data side is not allowed (D_cache is never routed there -- see
-    // `to_cache` above). The intended long-term behavior is to trigger
-    // an interrupt/exception. For this version, we only avoid a
-    // pipeline deadlock by asserting dmReady=1 immediately (so the
-    // pipeline doesn't stall forever waiting for a response that will
-    // never come) -- no actual memory access happens, `data` reads back
-    // as 0. Interrupt handling is deferred to a later revision.
+    // data 與 dmReady 要在這裡明確選擇：兩個子模組的同名 port 若都靠 .*
+    // 接出來，會造成 multiple drivers。
     always_comb begin
         if(cache_req_valid) begin
             data = cache_data;
@@ -85,9 +67,8 @@ module Data_memory(
             data = mmio_data;
             dmReady = mmio_dmReady;
         end else if(req_valid && to_instr_memory) begin
-            // illegal data-side access to Instruction Memory range.
-            // TODO: trigger an interrupt/exception here instead of
-            // silently acknowledging with dmReady=1.
+            // 非法存取：不動記憶體，讀到 0，直接 ready 避免 deadlock
+            // TODO: 改成觸發 exception
             data = 32'd0;
             dmReady = 1'b1;
         end else begin
@@ -102,12 +83,7 @@ endmodule
 module MMIO_handler(
     // MMIO interface
     input logic clk,            // CPU clock source
-    input logic req_valid,      // [Important] CPU is issuing a real request this cycle
-                                 // (gates all FSM activity -- without this,
-                                 // D_cache would opportunistically process
-                                 // whatever `addr` happens to be every cycle,
-                                 // even when the CPU isn't really requesting
-                                 // anything, e.g. during reset or stall)
+    input logic req_valid,
     input logic [31:0] addr,    // reverse (20) | tag (6) | index (4) | offset (2)
     input logic wen,            // enable data write bit
     input logic [31:0] wdata,   // data to write

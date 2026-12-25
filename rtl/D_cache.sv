@@ -28,6 +28,7 @@ FSM (5-state):
 start from `state 0`:
     if cache miss, prepare `pos resister` and emit write single (to bram),
         and goto `state 1`
+    if the victim way is empty, emit read single and goto `state 3`
 
 state 1:
     emit write single (to bram), and goto `state 2`
@@ -36,7 +37,7 @@ state 2:
     emit read single (to bram), and goto `state 3`
 
 state 3:
-    emit read single (to bram), update data, and goto `state 3`
+    emit read single (to bram), update data, and goto `state 4`
 
 state 4:
     update data, and back to `state 0`
@@ -47,12 +48,7 @@ finally cache hit on `state 0`
 module D_cache(
     // D-cache interface
     input logic clk,            // CPU clock source
-    input logic req_valid,      // [Important] CPU is issuing a real request this cycle
-                                 // (gates all FSM activity -- without this,
-                                 // D_cache would opportunistically process
-                                 // whatever `addr` happens to be every cycle,
-                                 // even when the CPU isn't really requesting
-                                 // anything, e.g. during reset or stall)
+    input logic req_valid,      // [Important] 本 cycle 是真的請求；為 0 時 FSM 不動作
     input logic [31:0] addr,    // reverse (20) | tag (6) | index (4) | offset (2)
     input logic wen,            // enable data write bit
     input logic [31:0] wdata,   // data to write
@@ -93,9 +89,7 @@ module D_cache(
     assign addr_tag = addr[11:6];
 
 
-    // addr may change during a miss, so states 1-4 must use this copy to
-    // refill the block that actually missed. State 0 still follows the live
-    // addr (hit detection, victim selection, first BRAM access).
+    // miss 期間 addr 可能改變，state 1~4 使用 state 0 鎖住的副本
     logic [31:0] addr_reg;
     logic [31:0] addr_blk;      // the address the miss sequence works on
     logic [5:0] blk_tag;
@@ -129,17 +123,15 @@ module D_cache(
     // -- way decition -- //
     logic [2:0] rlu_sum;  // range: [0, 4]
 
-    // if sum of cache0 rlu < 3 -> rlu_way = 0;
+    // if sum of cache0 rlu < 2 -> way_rlu = 0;
     assign rlu_sum = cache0[addr_index_arr[0]][38] + cache0[addr_index_arr[1]][38]
                                 + cache0[addr_index_arr[2]][38] + cache0[addr_index_arr[3]][38];
     assign way_rlu = rlu_sum[2] || rlu_sum[1];
     assign way = v0 && (!v1 || way_rlu);
     assign vaild = way? v1:v0;
 
-    // -- BRAM address generation -- //
-    // NOTE: all of these now use `way_reg` (the latched decision), not
-    // the live `way`, since they're only ever consumed in states 1-4
-    // (after the decision has already been frozen at state 0's exit).
+    // BRAM 位址與寫回資料。*0 在 state 0 使用，用即時的 way；
+    // *1 的寫回在 state 1 使用，用鎖住的 way_reg。
     logic [31:0] bram_read_addr0;
     logic [31:0] bram_read_addr1;
     logic [31:0] bram_write_addr0;
@@ -150,7 +142,7 @@ module D_cache(
     assign bram_read_addr0 = {addr_blk[31:6], addr_blk[5:4], 1'd0, 3'b000}; // +0
     assign bram_read_addr1 = {addr_blk[31:6], addr_blk[5:4], 1'd1, 3'b000}; // +8
 
-    // NOTE: way_reg for lately state
+    // NOTE: *0 用即時的 way (state 0)，*1 用鎖住的 way_reg (state 1)
     assign bram_write_addr0 = way?
             /* cache 1 */ {20'd0 /* reverse */, cache1[addr_index_arr[0]][37:32] /* tag */, addr_index_arr[0] /* index */, 2'b00 /* offset */}:
             /* cache 0 */ {20'd0 /* reverse */, cache0[addr_index_arr[0]][37:32] /* tag */, addr_index_arr[0] /* index */, 2'b00 /* offset */};
@@ -202,11 +194,7 @@ module D_cache(
                     addr_reg <= addr;
                     state <= 3'd1;
                 end else begin
-                    // no eviction needed (target way is empty): skip the
-                    // write-back states (1,2) and jump straight to state 3.
-                    // The read0 request for this case is issued THIS cycle
-                    // (see always_comb below), so it's already in flight by
-                    // the time state 3 consumes doutb.
+                    // victim 是空的：讀前半在本 cycle 發出，跳到 state 3
                     way_reg <= way; // latch the decision before it can drift
                     addr_reg <= addr;
                     state <= 3'd3;
@@ -265,7 +253,7 @@ module D_cache(
     end
 
     // -- FSM: BRAM control signals, driven combinationally from `state` -- //
-    // (see NOTE at the top of the file for why this must NOT be registered)
+    // (BRAM 在 edge 取樣，這些訊號要當 cycle 送出，不能做成 register)
     always_comb begin
         addrb = 32'd0;
         dinb  = 64'd0;

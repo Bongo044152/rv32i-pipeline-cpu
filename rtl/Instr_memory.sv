@@ -1,4 +1,8 @@
-
+/**
+ * Instr_memory: fetch 端的位址路由，內含 I_cache
+ *
+ * 合法的 fetch 範圍只有 0x800 ~ 0xfff (memory map 見下方)。
+ */
 
 module Instr_memory(
     // fetch interface
@@ -38,24 +42,10 @@ module Instr_memory(
         .addra(addra)
     );
 
-    // instr + imReady router (decision)
-    //
-    // NOTE: unlike D_cache, I_cache has no `req_valid` gating input --
-    // it opportunistically processes whatever `addr` currently is,
-    // every cycle, regardless of whether that address is actually
-    // legal. This means when `addr` falls in the illegal (MMIO/RAM)
-    // range, I_cache STILL issues real BRAM traffic and may evict/
-    // pollute a legitimate cache line at that index -- this router can
-    // only override the OUTWARD-facing `instr`/`imReady`, it cannot
-    // prevent I_cache's internal state from being disturbed. If this
-    // matters, I_cache would need the same req_valid treatment D_cache
-    // already has; not added here since that's a separate interface
-    // decision.
-    //
-    // The illegal-fetch branch mirrors Data_memory's to_instr_memory
-    // handling: assert imReady=1 immediately to avoid a pipeline
-    // deadlock, without claiming any real instruction was fetched.
-    // TODO: trigger an instruction-access-fault interrupt here instead.
+    // NOTE: I_cache 沒有 req_valid，非法位址仍會發出 BRAM 讀取並可能換掉
+    // cache line，這裡只能覆蓋輸出。
+    // 非法 fetch：instr = 0 (等同 nop)，直接 ready 避免 deadlock。
+    // TODO: 改成觸發 instruction access fault
     always_comb begin
         if (to_instr_memory) begin
             instr   = icache_instr;

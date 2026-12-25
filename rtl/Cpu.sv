@@ -1,4 +1,9 @@
-
+/**
+ * Cpu: RV32I 子集的 5-stage pipeline (F / D / E / M / W)
+ *
+ * Controller 與 branch 預測在 F，beq 在 E resolve。
+ * pipeline register 的 enable 是 active-low，所以 stall_x 直接接 enable。
+ */
 module Cpu(
     input logic clk,
 
@@ -23,14 +28,8 @@ module Cpu(
     logic [31:0] instrF;
     logic imReadyF;
 
-    // -- EX-stage signals Branch_prediction needs (driven in the EX section) --
-    // takenE: actual branch outcome.
-    //
-    // pcTargetE_recovery does NOT need a redo adder in EX -- the target
-    // address is PC-relative and was already computed ONCE in F as
-    // pc_plusSextF. It is carried forward through the pipeline registers
-    // (pc_plusSextD -> pc_plusSextE) alongside pc_plus4F/D/E, and EX just
-    // MUXes between the two sums based on takenE.
+    // E stage 回饋給 F 的訊號。recovery target 不重算：
+    // PC+imm 與 PC+4 在 F 算好後隨 pipeline 帶到 E，再依 takenE 二選一。
     logic takenE;
     logic [31:0] pcTargetE_recovery;
 
@@ -40,16 +39,9 @@ module Cpu(
     logic [31:0] branch_pred_next_PC;
     assign pc_next = mispredictE ? pcTargetE_recovery : branch_pred_next_PC;
 
-    // -- PC register -- //
-    // enable: Register's enable is ACTIVE-LOW (enable=0 loads, enable=1
-    // holds). stall_f uses the SAME polarity we want here (stall_f=1
-    // should hold, stall_f=0 should load) -- so stall_f connects
-    // DIRECTLY to enable, no inversion needed.
+    // PC
     logic stall_f, flush_f;
-    assign flush_f = 1'b0; // hazard unit has no flush_f output -- PC
-                            // redirects go through the mux above
-                            // (mispredictE), not through flushing this
-                            // register
+    assign flush_f = 1'b0; // PC 改向走上面的 mux，不需要 flush
     Register #(.Size(32), .InitVal(32'h800)) pc_reg (
         .clk(clk),
         .flush(flush_f),
@@ -78,18 +70,9 @@ module Cpu(
 
     assign pc_plus4F    = pcF + 32'd4;
     assign pc_plusSextF = pcF + immExtF;
-    // NOTE: jal's return-address write-back (rd = PC+4) reuses this
-    // SAME pc_plus4F value -- no separate "ra" signal needed. It gets
-    // carried forward through the IF/ID register below (and onward)
-    // so it's available at the WB-stage mux.
+    // pc_plus4F 同時是 jal 寫回 rd 的值
 
-    // -- Control Unit (moved to FETCH, not Decode) -- //
-    // Per design decision: Branch_prediction needs branch/jump before
-    // a normal Decode stage would produce them, so the WHOLE Controller
-    // was moved forward into F rather than just decoding branch/jump
-    // in isolation here. Trade-off (acknowledged): the IF/ID register
-    // now has to carry every one of these control signals forward, not
-    // just the raw instruction -- see the packed register below.
+    // Control Unit (放在 F，理由見 controller.sv)
     logic RegFileWenF, MemWenF, branchF, jumpF, ALUSrcF;
     logic [1:0] WBSrcF;
     logic [4:0] ALUCtrlF;
@@ -106,18 +89,7 @@ module Cpu(
         .ALUSrc(ALUSrcF)
     );
 
-    // -- Branch prediction -- //
-    // NOTE: this single module instance straddles two pipeline stages
-    // in time: branchF/jumpF/pc_plusSextF/pc_plus4F (used for
-    // next_PC prediction) are THIS cycle's F-stage values, while
-    // en/takenE (used to update the FSM state and compute mispredictE)
-    // are about whichever branch is CURRENTLY resolving in EX -- a
-    // DIFFERENT instruction, several cycles ahead in the pipeline. `en`
-    // is computed below from EX-stage signals (declared/driven further
-    // down once Execute is written).
-    //
-    // TODO: stall_e should come from pipeline_hazard_handler once it's
-    // wired in (D-cache miss stalls EX too). Hardcoded to 0 for now.
+    // Branch prediction：next_PC 用 F 的訊號，FSM 更新用 E 的訊號
     logic enE;
     logic branch_stall; // driven by pipeline_hazard_handler, instantiated at the end
     logic branch;
@@ -136,26 +108,9 @@ module Cpu(
     );
 
     // ================= IF/ID pipeline register ================= //
-    // Single wide Register packing everything Decode (and beyond) needs:
-    //   instrF (32)       -- Decode extracts rs1/rs2/rd from this
-    //   pc_plusSextF (32) -- carried forward so EX can pick this as the
-    //                        mispredict-recovery target (via a mux on
-    //                        the actual branch outcome, NOT a redo
-    //                        adder -- see NOTE above pcTargetE_recovery)
-    //   pc_plus4F (32)    -- carried forward for jal's WB write-back
-    //                        value AND as the other mux input for
-    //                        mispredict recovery
-    //   immExtF (32)      -- carried forward for EX's ALU B-source
-    //   RegFileWenF (1), WBSrcF (2), MemWenF (1), branchF (1),
-    //   ALUCtrlF (5), ALUSrcF (1)  -- Controller outputs (moved to F,
-    //                       see note above). jumpF is NOT carried
-    //                       forward -- it's only needed locally in F
-    //                       (Branch_prediction already resolves jal's
-    //                       target here; nothing downstream reads it).
-    //   NOTE: raw pcF itself is NOT carried -- nothing downstream needs
-    //   the bare PC once pc_plus4F/pc_plusSextF are both already
-    //   computed (this ISA subset has no auipc/lui).
-    // Total width: 32*4 + 1+2+1+1+5+1 = 139 bits
+    // instr 與兩個 PC 和、immediate、控制訊號。jumpF 只在 F 使用，不往後傳；
+    // 沒有 auipc / lui，所以 PC 本身也不用帶。
+    // 寬度: 32*4 + (1+2+1+1+5+1) = 139
     localparam IF_ID_WIDTH = 32*4 + 11;
 
     logic [IF_ID_WIDTH-1:0] if_id_data, if_id_out;
@@ -191,9 +146,7 @@ module Cpu(
     assign rs2D = instrD[24:20];
     assign rdD  = instrD[11:7];
 
-    // -- Register file -- //
-    // NOTE: write-side (wenW/rdW/wdataW) comes from WB, not written yet
-    // -- placeholders, UNDRIVEN until WB exists.
+    // Register file，寫入端由 W 驅動
     logic wenW;
     logic [4:0] rdW;
     logic [31:0] wdataW;
@@ -211,22 +164,9 @@ module Cpu(
     );
 
     // ================= ID/EX pipeline register ================= //
-    // Packs everything EX needs:
-    //   RegFileWenD(1), WBSrcD(2), MemWenD(1), branchD(1), ALUCtrlD(5),
-    //     ALUSrcD(1)  -- control signals, straight through from D
-    //   rd1D(32), rd2D(32)      -- register file read data (rs1/rs2)
-    //   pc_plusSextD(32)        -- carried forward as one of the two
-    //                              mispredict-recovery mux inputs (see
-    //                              NOTE near pcTargetE_recovery above)
-    //   immExtD(32)             -- for ALU B-source
-    //   pc_plus4D(32)           -- carried forward for jal's WB value
-    //                              AND the other recovery mux input
-    //   rs1D(5), rs2D(5), rdD(5) -- register addresses, needed in EX
-    //     for the hazard unit's forwarding comparisons (rs1_e/rs2_e/
-    //     rd_e) and carried further for rd_m/rd_w
-    //   NOTE: raw pcD is NOT carried -- same reasoning as IF/ID (see
-    //   above): nothing downstream needs bare PC once both sums exist.
-    // Total width: 11 + 32*5 + 15 = 186 bits
+    // 控制訊號、rs1 / rs2 的值、兩個 PC 和、immediate，
+    // 以及 forwarding / hazard 要用的 rs1、rs2、rd。
+    // 寬度: 11 + 32*5 + 15 = 186
     localparam ID_EX_WIDTH = 11 + 32*5 + 15;
 
     logic [ID_EX_WIDTH-1:0] id_ex_data, id_ex_out;
@@ -236,12 +176,7 @@ module Cpu(
         rs1D, rs2D, rdD
     };
 
-    // NOTE: unlike IF/ID (stall_d/flush_d), ID/EX does not stall in the
-    // classic design -- it always advances; hazards insert a bubble via
-    // flush_e instead. stall_e only exists in this extended hazard unit
-    // for the D-cache-miss case (propagating the stall back through
-    // every stage). enable=stall_e follows the same active-low pattern
-    // as pc_reg/if_id_reg above.
+    // stall_e 只在 D-cache miss 時為 1；其他 hazard 用 flush_e 插 bubble
     logic stall_e, flush_e;
     Register #(.Size(ID_EX_WIDTH)) id_ex_reg (
         .clk(clk),
@@ -267,14 +202,7 @@ module Cpu(
         rs1E, rs2E, rdE
     } = id_ex_out;
 
-    // -- forwarding (RAW hazard) -- //
-    // NOTE: forwardAE/forwardBE come from pipeline_hazard_handler, not
-    // instantiated yet -- placeholders, UNDRIVEN until it's wired in.
-    // ALUResultM/ResultW are the two forwarding sources (from M and W
-    // respectively) -- ALUResultM will come from the EX/MEM register
-    // built below (once M exists to consume/re-export it); ResultW
-    // comes from the WB-stage mux (not written yet). Both UNDRIVEN
-    // placeholders for now.
+    // forwarding: 10 = 從 M，01 = 從 W，00 = register file 的值
     logic [1:0] forwardAE, forwardBE;
     logic [31:0] ALUResultM, ResultW;
 
@@ -310,34 +238,21 @@ module Cpu(
         .Zero(zeroE)
     );
 
-    // jal does not produce a result through the ALU, but its rd (pc+4) must
-    // be forwardable from M like any other ALU result. Selecting pc_plus4E
-    // here makes ALUResultM already hold the right value when jal is in M.
-    // (A jal's memory address is unused: MemWen = 0 and WBSrc != 01.)
+    // jal 的 rd (PC+4) 要能從 M forward，所以在 E 就換掉 ALU 輸出。
+    // jal 不存取記憶體，當成位址的值應該用不到。
     assign ALUResultE = (WBSrcE == 2'b10) ? pc_plus4E : ALUOutE;
 
     // -- actual branch resolution (only beq is supported: taken means
     // rs1E == rs2E, i.e. the ALU's sub result is zero) -- //
     assign takenE = zeroE;
 
-    // -- mispredict recovery target: mux between the two ALREADY
-    // carried-forward sums based on the ACTUAL outcome, per the
-    // earlier-confirmed design (no redo adder needed) -- //
+    // mispredict 時的正確 PC
     assign pcTargetE_recovery = takenE ? pc_plusSextE : pc_plus4E;
 
     // ================= EX/MEM pipeline register ================= //
-    // Packs everything M (and beyond) needs:
-    //   RegFileWenE(1), WBSrcE(2), MemWenE(1) -- control, straight through
-    //   ALUResultE(32)  -- becomes the M-stage memory address, AND the
-    //                       value forwarded back as ALUResultM above
-    //   SrcBE_reg(32)   -- store data (sw uses the RAW forwarded rs2
-    //                       value, NOT the ALUSrc-muxed SrcBE -- a
-    //                       store's address calc may use the immediate,
-    //                       but the data written is always rs2)
-    //   rdE(5)          -- destination register, carried for hazard
-    //                       unit's rd_m and eventually the WB write addr
-    //   pc_plus4E(32)   -- carried forward for jal's WB write-back value
-    // Total width: 1+2+1 + 32+32+5+32 = 105 bits
+    // ALUResultE 是 M 的位址，也是 forwarding 來源；
+    // sw 寫入的資料取 SrcBE_reg (ALUSrc mux 之前的 rs2)。
+    // 寬度: 4 + 32*3 + 5 = 105
     localparam EX_MEM_WIDTH = 4 + 32*3 + 5;
 
     logic [EX_MEM_WIDTH-1:0] ex_mem_data, ex_mem_out;
@@ -359,9 +274,7 @@ module Cpu(
 
     // ================= Memory (M) ================= //
 
-    // -- unpack EX/MEM (order must exactly match the packing above) -- //
-    // NOTE: this DRIVES the `ALUResultM` wire already declared up in
-    // EX (used there for forwarding) -- not a re-declaration.
+    // ALUResultM 宣告在 E (forwarding 用)
     logic RegFileWenM, MemWenM;
     logic [1:0] WBSrcM;
     logic [31:0] WriteDataM, pc_plus4M;
@@ -370,10 +283,7 @@ module Cpu(
         RegFileWenM, WBSrcM, MemWenM, ALUResultM, WriteDataM, rdM, pc_plus4M
     } = ex_mem_out;
 
-    // -- Data memory access -- //
-    // req_valid: only issue a real memory request for actual loads/
-    // stores (MemWenM=1 for sw, WBSrcM==01 for lw) -- avoids
-    // unnecessary cache/BRAM traffic for ALU-only instructions.
+    // 只有 lw / sw 才發出記憶體請求
     logic isMemOpM;
     assign isMemOpM = MemWenM || (WBSrcM == 2'b01);
 
@@ -395,14 +305,7 @@ module Cpu(
     );
 
     // ================= MEM/WB pipeline register ================= //
-    // Packs everything W needs:
-    //   RegFileWenM(1), WBSrcM(2)  -- control, straight through
-    //   ALUResultM(32)  -- one of W's mux inputs (ResultSrc==00)
-    //   dataM(32)       -- the other mux input for loads (ResultSrc==01)
-    //   rdM(5)          -- destination register (becomes the actual
-    //                       Register_file write address in W)
-    //   pc_plus4M(32)   -- jal's write-back value (ResultSrc==10)
-    // Total width: 1+2 + 32*3 + 5 = 104 bits
+    // 寬度: 3 + 32*3 + 5 = 104
     localparam MEM_WB_WIDTH = 3 + 32*3 + 5;
 
     logic [MEM_WB_WIDTH-1:0] mem_wb_data, mem_wb_out;
@@ -410,12 +313,9 @@ module Cpu(
         RegFileWenM, WBSrcM, ALUResultM, dataM, rdM, pc_plus4M
     };
 
-    // NOTE: W is held (stall_w) while a D-cache miss is serviced, NOT
-    // flushed. The stalled E stage may still forward from W (its
-    // rd1E/rd2E are frozen), so W must keep the instruction it has;
-    // a flush would drop the forwarded value on the 2nd stall cycle.
-    // M's result is not valid yet, so it must not enter W either --
-    // holding W covers that too. Never flushed, hence flush tied to 0.
+    // D-cache miss 時 hold W 而不是 flush：E 停住時 rd1E / rd2E 不會更新，
+    // 可能仍在 forward W 的值；flush 掉會在第 2 個 stall cycle 讀到舊值。
+    // M 的結果尚未有效，hold 同時也擋住它進入 W。
     logic stall_w;
     Register #(.Size(MEM_WB_WIDTH)) mem_wb_reg (
         .clk(clk),
@@ -427,9 +327,7 @@ module Cpu(
 
     // ================= Writeback (W) ================= //
 
-    // -- unpack MEM/WB (order must exactly match the packing above) -- //
-    // NOTE: this DRIVES `rdW` (already declared back in Decode, as
-    // Register_file's write-address input) -- not a re-declaration.
+    // rdW 宣告在 D (Register_file 寫入位址)
     logic RegFileWenW;
     logic [1:0] WBSrcW;
     logic [31:0] ALUResultW, dataW, pc_plus4W;
@@ -437,9 +335,7 @@ module Cpu(
         RegFileWenW, WBSrcW, ALUResultW, dataW, rdW, pc_plus4W
     } = mem_wb_out;
 
-    // -- 3-way write-back mux -- //
-    // NOTE: this DRIVES `ResultW` (already declared back in EX, as one
-    // of the forwarding sources) -- not a re-declaration.
+    // write-back mux。jal 的 ALUResultW 已經是 PC+4，2'b10 那路是多餘的。
     always_comb begin
         case (WBSrcW)
             2'b01:   ResultW = dataW;      // lw
@@ -448,18 +344,12 @@ module Cpu(
         endcase
     end
 
-    // -- drive Register_file's write side (wenW/wdataW already
-    // declared back in Decode) -- //
-    // W is held during a D-cache miss, so don't write the register file
-    // again on the stall cycles (forwarding still uses RegFileWenW).
+    // stall 期間不重複寫 register file (forwarding 仍看 RegFileWenW)
     assign wenW   = RegFileWenW && !stall_w;
     assign wdataW = ResultW;
 
     // ================= Hazard Unit ================= //
-    // Wired last since it needs signals from every stage. Connects to
-    // all the stall/flush/forward placeholders declared throughout
-    // (stall_f/stall_d/flush_d/stall_e/flush_e/forwardAE/forwardBE/
-    // stall_m/branch_stall/stall_w).
+    // 接收各 stage 的訊號，產生 stall / flush / forward
     logic resSrcE_isLoad;
     assign resSrcE_isLoad = (WBSrcE == 2'b01);
 

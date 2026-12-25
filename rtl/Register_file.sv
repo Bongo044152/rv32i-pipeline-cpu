@@ -1,24 +1,9 @@
 /**
- * Register_file: 32 x 32-bit RISC-V general-purpose register file
+ * Register_file: 32 x 32-bit，x0 恆為 0
  *
- * Behavior:
- *   - Synchronous reset: clears all 32 registers to 0 (on negedge, same
- *     edge as writes -- see NOTE below)
- *   - Synchronous write: on Wen, writes Wdata into registers[Rd] --
- *     triggered on NEGEDGE Clk, not posedge
- *     - x0 is hardwired to 0: writes to Rd=0 are blocked (see |Rd guard)
- *   - Combinational (asynchronous) read: Rs1Out/Rs2Out reflect current
- *     register content immediately, no clock delay
- *
- * NOTE (write-first via clock-edge separation): the CPU's main pipeline
- * runs on POSEDGE Clk (Decode reads Rs1/Rs2 at posedge, etc.), while
- * this register file's writes happen on NEGEDGE Clk -- exactly half a
- * cycle earlier than the next posedge read. This guarantees that by the
- * time any posedge-triggered read occurs, a write from the immediately
- * preceding negedge has already landed and settled -- achieving
- * write-first behavior (same-cycle write visible to the next read)
- * purely through clock-edge separation, without needing a combinational
- * bypass mux on Rs1Out/Rs2Out.
+ * 寫入在 negedge，讀取是組合邏輯。pipeline 其他部分用 posedge，所以 W 的
+ * 寫入在下一個 posedge 前就完成 (write-first，不需要 bypass mux)。
+ * 沒有 reset，初值由 initial 清成 0。
  */
 module Register_file(
     input logic clk,

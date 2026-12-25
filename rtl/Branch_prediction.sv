@@ -1,17 +1,13 @@
 /**
- * Branch_prediction: top-level branch/jump target + mispredict logic
+ * Branch_prediction: next PC 選擇與 mispredict 判斷
  *
- * - jump (jal): always taken. The target is computed in F, so it is
- *   always correct. This module does not gate `mispredict` by `jump`:
- *   jal never mispredicts because branchE = 0 makes the caller's `en` 0.
- * - branch: consults the FSM's predict_taken to decide next_PC, and
- *   forwards the FSM's mispredict signal only for the currently
- *   resolving branch.
+ * 一個 instance 橫跨兩個 stage：
+ *   - F：branch / jump / pc_target / pc_plus4 決定 next_PC。
+ *   - E：en / taken 屬於正在 resolve 的 beq (另一道指令)，用來更新 FSM
+ *        並產生 mispredict。en = branchE && !branch_stall。
  *
- * `en` is an input computed by the caller from EX-stage signals
- * (branchE && !branch_stall), not from the F-stage `branch` below:
- * the branch being resolved in EX is a different instruction from the
- * one being fetched in F.
+ * jal 一律 taken，target 在 F 算好。jal 的 branchE = 0，en 不成立，
+ * 邏輯上應該不會 mispredict。
  */
 module Branch_prediction(
     input logic clk,
@@ -44,22 +40,16 @@ endmodule
 
 
 /**
- * Branch_prediction_FSM: 2-bit dynamic branch predictor
+ * Branch_prediction_FSM: 2-bit 動態預測
  *
- * States:
- *   0 = Strongly Taken     (predict taken)
- *   1 = Weakly Taken        (predict taken)
- *   2 = Weakly Not Taken    (predict not taken)
- *   3 = Strongly Not Taken  (predict not taken)
+ *   0 = Strongly Taken        1 = Weakly Taken
+ *   2 = Weakly Not Taken      3 = Strongly Not Taken
  *
- * `taken` is the JUST-ARRIVED actual result for the branch being
- * resolved this cycle. `mispredict` compares this fresh `taken` against
- * `predict_taken` (the prediction that was in effect BEFORE this
- * cycle's update, i.e. based on the state going INTO this cycle).
+ * en = 1 (有 branch 在 resolve) 時才更新 state。
  *
- * `en` gates all updates: state only transitions, and mispredict is
- * only meaningful, when a branch is actually being resolved this cycle
- * (en = branch && !pipeline_stall, decided by the caller).
+ * NOTE: mispredict 比較的是 resolve 當下的 state，不是 fetch 時用的預測。
+ * 兩者等價的前提：預測方向只在 mispredict 時翻轉，而 mispredict 會 flush
+ * 後面的指令。換成其他預測器 (如 history-based) 要改成隨指令帶著預測值。
  */
 module Branch_prediction_FSM(
     input logic clk,

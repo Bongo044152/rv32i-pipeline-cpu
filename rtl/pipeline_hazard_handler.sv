@@ -1,7 +1,10 @@
-// knowed hazard:
-// 1. Data Hazard (RAW): forwording, lw (stall)
-// 2. Structural Hazard: Regfile (write first), Cache Miss (stall)
-// 3. Control Hazard: banch (stall)
+/**
+ * pipeline_hazard_handler: forwarding 與 stall / flush
+ *
+ *   data hazard:       forwarding；lw 後接使用者時 stall
+ *   structural hazard: register file write-first；cache miss 時 stall
+ *   control hazard:    branch prediction；mispredict 時 flush
+ */
 
 module pipeline_hazard_handler(
     // input singles
@@ -34,11 +37,8 @@ module pipeline_hazard_handler(
     output logic branch_stall
     );
 
-    // -- forwarding (RAW hazard) -- //
-    // ForwardAE (for rs1_e / SrcAE):
-    //   10 -> forward from MEM stage (EX/MEM.ALUResult)
-    //   01 -> forward from WB stage (MEM/WB result)
-    //   00 -> no forwarding, use the register file's value directly
+    // forwarding: 10 = 從 M，01 = 從 W，00 = register file 的值。
+    // M 較新，優先於 W；x0 不 forward。
     always_comb begin
         if ((rs1_e == rd_m) && regw_m && (rs1_e != 5'b0))
             forwardAE = 2'b10;
@@ -58,27 +58,12 @@ module pipeline_hazard_handler(
             forwardBE = 2'b00;
     end
 
-    // -- stall/flush: 3-tier PRIORITY logic (mutually exclusive, not OR'd) -- //
-    //
-    // Priority 1 (highest): D-cache miss -- overrides everything else,
-    //   stalls the entire pipeline F/D/E/M and holds MEM/WB (stall_w) so
-    //   the not-yet-valid memory result never enters WB while the miss
-    //   is still being serviced. W is held (not flushed) because the
-    //   stalled E stage may still be forwarding from it: flushing W
-    //   would turn it into a bubble on the 2nd stall cycle, and E (whose
-    //   rd1E/rd2E are frozen) would fall back to the stale register value.
-    //
-    // Priority 2: branch mispredict (PCSrcE) and lw stall -- both are
-    //   detected in the EX stage but check DIFFERENT instruction
-    //   combinations (PCSrcE checks the branch instruction itself in
-    //   EX; lwStall checks EX's lw against D's dependent instruction),
-    //   so they are mutually exclusive and never fire in the same
-    //   cycle. Listed at the same priority tier for that reason.
-    //
-    // Priority 3 (lowest): I-cache miss -- only stalls fetch and
-    //   inserts a bubble into IF/ID; the instruction already sitting in
-    //   IF/ID (from before the miss) is still legitimate and continues
-    //   flowing normally through the rest of the pipeline.
+    // stall / flush 依優先順序三選一：
+    //   1. D-cache miss：stall F/D/E/M，hold W (不 flush 的理由見 Cpu.sv)
+    //   2. mispredict 或 lwStall：兩者分別要求 E 是 beq / lw，邏輯上不會同時發生
+    //   3. I-cache miss：只停 fetch 並 flush IF/ID，後面的指令照常前進
+    // NOTE: lwStall 不排除 x0，也不看 D 是否真的讀 rs1 / rs2，
+    // 可能多 stall 一個 cycle (目前沒觀察到其他影響)。
     logic dcacheStall, icacheStall, lwStall, pcSrcE;
     assign dcacheStall = !data_memory_ready;
     assign icacheStall = !instr_memory_ready;

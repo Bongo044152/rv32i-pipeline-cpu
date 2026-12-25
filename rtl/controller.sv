@@ -1,8 +1,5 @@
 /**
- * ctrl_pkg: shared types and opcode constants for the Controller subsystem
- *
- * Provides:
- *   - Opcode constants (Rop, Iop_load, Iop_math, Sop, Bop, Jop)
+ * ctrl_pkg: Controller / Sext 共用的 opcode 常數
  */
 package ctrl_pkg;
 // Instruction Operation Code reference
@@ -16,23 +13,18 @@ endpackage
 
 
 /**
- * Controller: combinational logic for RV32I subset
+ * Controller: RV32I 子集的控制訊號 (組合邏輯)
  *
- * Supports:
- *   R type : add, sub, and, or, slt
- *   I type : addi, lw, slli
- *   S type : sw
- *   B type : beq
- *   J type : jal
+ *   R: add, sub, and, or, slt    I: addi, slli, lw
+ *   S: sw    B: beq    J: jal
  *
- * ALUSrc here is effectively ALUSrcB only: ALUSrcA is hardwired to rs1
- * in the datapath (see schematic), so no selection line is needed for it.
+ * 位於 F stage，因為 Branch_prediction 在 F 就需要 branch / jump；
+ * 控制訊號之後隨 pipeline register 往後傳。
  *
- * NOTE: this module now lives in FETCH (not Decode) per the design
- * decision to move the whole Control Unit forward -- Branch_prediction
- * needs `branch`/`jump` before Decode would normally produce them. The
- * trade-off: the IF/ID pipeline register must now carry every one of
- * these control signals forward, not just the raw instruction.
+ * ALUSrc 只選 SrcB，SrcA 固定是 rs1。
+ *
+ * NOTE: load / store / branch 不檢查 func3，lb、sh、bne 等未支援的指令
+ * 會被當成 lw、sw、beq。未知的 opcode 全部訊號為 0 (等同 nop)。
  */
 module Controller(
     input logic [2:0] func3,    // instruction[14:12]
@@ -99,23 +91,18 @@ endmodule
 
 
 /**
- * Sext: immediate sign-extension unit (RV32I)
+ * Sext: immediate sign-extension
  *
- * NOTE: takes `op` directly (not a Controller-derived format select signal)
- * so it can run independently of Controller. This is required because
- * branch/jump target calculation happens in Fetch, before Controller (which
- * lives in Decode) has produced anything -- Sext must be self-sufficient
- * from `op` alone to support that.
+ * 直接吃 op，不依賴 Controller 的輸出。
  *
- * Table 7.5 ImmSrc encoding:
- *   00 : I-type, {20{Instr[31]}}, Instr[31:20]
- *   01 : S-type, {20{Instr[31]}}, Instr[31:25], Instr[11:7]
- *   10 : B-type, {20{Instr[31]}}, Instr[7], Instr[30:25], Instr[11:8], 1'b0
- *   11 : J-type, {12{Instr[31]}}, Instr[19:12], Instr[20], Instr[30:21], 1'b0
+ *   I: instr[31:20]
+ *   S: instr[31:25], instr[11:7]
+ *   B: instr[31], instr[7], instr[30:25], instr[11:8], 0
+ *   J: instr[31], instr[19:12], instr[20], instr[30:21], 0
  */
 module Sext(
     input  logic [6:0] op,       // instruction[6:0]
-    input  logic [31:7] immSrc,
+    input  logic [31:7] immSrc,  // instr[31:7]
     output logic [31:0] Out
     );
     import ctrl_pkg::*;
@@ -134,13 +121,12 @@ endmodule
 
 
 /**
- * ctrl_ALUDecoder: selects ALUCtrl (see alu_pkg) based on ALUOp + instruction funct fields
+ * ctrl_ALUDecoder: 由 ALUOp 與 func 欄位決定 ALUCtrl
  *
- * ALUOp encoding (from Controller):
- *   00 : memory address calculation (add)  -> ALU_ADD
- *   01 : branch comparison (sub)           -> ALU_SUB
- *   10 : R-type, decode via func3/func7
- *   11 : I-type math (addi/slli), decode via func3
+ *   00: add (位址計算)    01: sub (branch 比較)
+ *   10: R-type            11: I-type (addi, slli)
+ *
+ * 未支援的組合一律輸出 ALU_SLT。
  */
 module ctrl_ALUDecoder(
     input logic [1:0] ALUOp,

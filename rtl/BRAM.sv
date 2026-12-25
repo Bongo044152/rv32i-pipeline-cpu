@@ -1,5 +1,6 @@
 
-// NOTE: 專案由 xilinx vivado 轉過來的，因此要重新複製 BRAM 的程式碼，否則會無法執行
+// Vivado Block RAM IP 的空殼，只保留 port。
+// 模擬時記憶體由 C++ 的 Bram (module/bram.h) 從 Cpu 外部驅動。
 
 module BRAM (
     // Port A

@@ -1,48 +1,19 @@
 /**
- * I_cache: direct-mapped instruction cache
+ * I_cache: direct-mapped，唯讀
  *
- * Supports:
- *   - Direct-mapped, read-only (no write-back)
- *   - Size: 128 bytes (32 entries x 32-bit data)
- *   - Block size: 128 bits (4 words), fetched from BRAM on every miss
- *   - BRAM data bus: 64 bits (2 words per beat, so a miss takes 2 beats)
+ *   容量 128B = 32 entry * 4B
+ *   block 128 bits (4 word)，BRAM bus 64 bits (一個 block 分 2 beat)
  *
- * Address layout (addr, 32 bits):
- *   addr[31:12] = reserve (20 bits)
- *   addr[11:7]  = tag     (5 bits)
- *   addr[6:2]   = index   (5 bits)
- *   addr[1:0]   = offset  (2 bits)
+ * addr: {保留(20), tag(5), index(5), offset(2)}
+ *   index[4:2] 選 block，index[1:0] 選 block 內的 word
+ * entry (38 bits): {valid(1), tag(5), data(32)}
  *
- *   `index` is implicitly split into two parts (not separately named,
- *   but implied by how addr_index0~3 are built below):
- *     index[4:2] (addr[6:4]) -- selects the block group (8 groups total,
- *                                32 entries / 4 per block)
- *     index[1:0] (addr[3:2]) -- selects which of the 4 words within that
- *                                128-bit block this address falls on
+ * FSM:
+ *   state 0: hit 就完成；miss 則讀前半，到 state 1
+ *   state 1: 填入前半，讀後半
+ *   state 2: 填入後半，回 state 0
  *
- * Cache table entry format: {valid(1), tag(5), data(32)} = 38 bits,
- * 32 entries total, indexed by `index`.
- *
- * FSM (3-state):
- *   cache hit  : state 0 -> state 0
- *   cache miss : state 0 -> state 1 -> state 2 -> state 0
- *
- *   state 0 (Accept Logic)      : check hit/miss; on miss, issue the
- *                                 first BRAM read (bram_addr0) and move
- *                                 to state 1
- *   state 1 (Read Data, Update) : latch the first beat (fills index0/1),
- *                                 issue the second BRAM read (bram_addr1),
- *                                 move to state 2
- *   state 2 (Update)            : latch the second beat (fills index2/3),
- *                                 return to state 0
- *
- * Miss penalty: imReady is only asserted in state 0 (see below), so every
- * miss costs 3 cycles (state 0 -> 1 -> 2 -> 0), whichever half of the
- * block the address falls on.
- *
- * NOTE: on hit, `instr`/`imReady` are driven combinationally straight
- * from the cache table (no pipeline register). This may need revisiting
- * once this is wired into an actual pipeline.
+ * imReady 只在 state 0 為 1，所以每次 miss 會 stall 3 cycle。
  */
 module I_cache(
     input logic clk,
@@ -71,9 +42,7 @@ module I_cache(
     assign addr_index = addr[6:2];
     assign addr_tag = addr[11:7];
 
-    // addr may change during a refill (mispredict redirects PC), so states 1/2 must
-    // use this copy to fill the block that actually missed. State 0 still
-    // follows the live addr (hit detection, first BRAM access).
+    // refill 期間 addr 可能改變 (mispredict)，state 1 / 2 使用鎖住的副本
     logic [31:0] addr_reg;
     logic [31:0] addr_blk;      // the address the refill sequence works on
     logic [4:0] blk_tag;
@@ -94,23 +63,18 @@ module I_cache(
     assign hit = cache_valid && cache_tag == addr_tag;
     assign instr = cache_data;
 
-    // NOTE: imReady is gated by `state == 0`, same as D_cache: ready is only
-    // signaled after the FSM has returned to state 0, i.e. the whole block
-    // has been filled.
+
     assign imReady = hit && (state == 2'b00);
 
-    // -- BRAM address generation -- //
-    // NOTE: `addra` on the Ram IP is a BYTE address (MEM_ADDRESS_MODE =
-    // BYTE_ADDRESS, from C_ENABLE_32BIT_ADDRESS), not a word index.
+    // BRAM 位址是 byte address
     logic [31:0] bram_addr0;
     logic [31:0] bram_addr1;
 
     assign bram_addr0 = {addr_blk[31:7], addr_blk[6:4], 1'd0, 3'b000};
     assign bram_addr1 = {addr_blk[31:7], addr_blk[6:4], 1'd1, 3'b000};
 
-    // -- FSM: state transition + cache_table write --
-    // D_cache 同樣把 table 清成 0；沒有清的話，valid / tag 是任意值，
-    // 沒填過的 entry 可能被誤判成 hit。
+    // FSM: state 轉移與 cache table 寫入
+    // table 要清成 0，否則沒填過的 entry 可能被誤判成 hit
     initial begin
         state = 2'b00;
         for (int i = 0; i < 32; i++)

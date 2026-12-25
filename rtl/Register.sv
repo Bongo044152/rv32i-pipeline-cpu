@@ -1,16 +1,9 @@
 /**
- * Register: generic parameterized register
+ * Register: 參數化暫存器
  *
- * - flush : synchronous clear (active-high). When flush=1 on a clock
- *   edge, `out` is cleared to `InitVal`, overriding `enable`.
- * - enable: ACTIVE-LOW load enable. When enable=0, `data` is loaded on
- *   the next clock edge. When enable=1, the register holds its current
- *   value.
- *
- * `InitVal` (default 0) sets both the simulation-time initial value and
- * the value `flush` clears to -- e.g. for a PC register that needs to
- * boot at a non-zero address, instantiate with
- * `Register #(.Size(32), .InitVal(32'h800)) pc (...)`.
+ *   flush : 同步清成 InitVal，優先於 enable
+ *   enable: active-low，0 載入 data，1 保持原值
+ *   InitVal: 初值，也是 flush 後的值 (PC 用 32'h800)
  */
 module Register
     #(parameter Size = 32,
