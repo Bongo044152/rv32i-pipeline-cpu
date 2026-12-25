@@ -186,9 +186,21 @@ main()
      *   之後 0x40 (way 0) 仍然 hit，兩個 way 可以同時存在。
      */
     load(dut, ram, "cold miss, fill way 1", 0x80, 3, word(0x80));
-    load(dut, ram, "way 0 still hit", 0x40, 0, word(0x40));
     expect_block(dut, "table: way 1 filled (tag 2)", 1, 0, 1, 2, 0x80);
     expect_block(dut, "table: way 0 RLU cleared", 0, 0, 0, 1, 0x40);
+    load(dut, ram, "way 0 still hit", 0x40, 0, word(0x40));
+
+    /**
+     * test: read hit updates RLU
+     *   0x40 讀 hit 後，該 entry 變成 recently used：
+     *   way 0 entry 0 的 RLU = 1，way 1 entry 0 的 RLU = 0，其他 entry 不變。
+     */
+    expect("table: read hit sets RLU", entry(dut, 0, 0),
+           make_entry(1, 1, word(0x40)));
+    expect("table: read hit clears other way RLU", entry(dut, 1, 0),
+           make_entry(0, 2, word(0x80)));
+    expect("table: other entry RLU unchanged", entry(dut, 1, 1),
+           make_entry(1, 2, word(0x84)));
 
     /**
      * test: write hit
@@ -206,7 +218,8 @@ main()
     /**
      * test: eviction
      *   0xc0 與前兩個 index 相同，兩個 way 都 valid，必須 evict。
-     *   way 0 的 RLU 總和較小 (0x40 被寫過但其他 entry 較舊)，victim 是 way 0。
+     *   先讀 0x80 / 0x84 (hit)，讓 way 1 比較新，way 0 的 RLU 總和為 0，
+     *   victim 是 way 0。
      *   1. miss(state 0 -> 1)，write-back 前半 block。(clock 0)
      *   2. FSM(state 1): write-back 後半 block。(clock 1 / stall = 1)
      *   3. FSM(state 2): 對 BRAM 發出第一次讀取。(clock 2 / stall = 2)
@@ -216,6 +229,8 @@ main()
      *   6. state 4 -> 0，hit。(clock 5 / stall = 5)
      *   之後 BRAM 裡 0x40 block 要是被改過的內容。
      */
+    load(dut, ram, "way 1 hit word 0", 0x80, 0, word(0x80));
+    load(dut, ram, "way 1 hit word 1", 0x84, 0, word(0x84));
     load(dut, ram, "eviction miss", 0xc0, 5, word(0xc0));
     expect_block(dut, "table: way 0 replaced (tag 3)", 0, 0, 1, 3, 0xc0);
     expect_block(dut, "table: way 1 untouched, RLU 0", 1, 0, 0, 2, 0x80);
